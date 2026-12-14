@@ -57,13 +57,35 @@
 .field__box {
   position: relative; display: flex; align-items: center;
   min-height: 51px; border-radius: var(--r-field-lg); background: var(--field);
-  box-shadow: inset 0 0 0 1.5px transparent; transition: box-shadow 0.18s;
+  border: 1.5px solid transparent; transition: border-color 0.18s;
+  overflow: hidden; /* clip browser autofill paint to the rounded corners */
 }
-.field__box:focus-within { box-shadow: inset 0 0 0 1.5px rgba(12, 128, 139, 0.45); }
-.field.has-error .field__box { box-shadow: inset 0 0 0 1.5px rgba(229, 93, 63, 0.7); }
+.field__box:focus-within { border-color: var(--teal); }
+.field.has-error .field__box { border-color: var(--tomato); }
+.field.has-error .field__box:focus-within { border-color: var(--tomato); }
 .field__input {
-  flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent;
-  padding: 16px 24px; font-family: var(--font-family-sf-pro); font-size: 14px; color: var(--black);
+  flex: 1; min-width: 0; height: 100%; border: 0; outline: none !important; background: transparent;
+  padding: 16px 24px; border-radius: inherit;
+  font-family: var(--font-family-sf-pro); font-size: 14px; color: var(--black);
+  /* Kill any UA / autofill focus chrome */
+  -webkit-appearance: none; appearance: none;
+}
+.field__input:focus,
+.field__input:focus-visible,
+.field__input:focus-within {
+  outline: none !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+/* Chrome/Safari autofill paints a square tint — keep radius + match field fill */
+.field__input:-webkit-autofill,
+.field__input:-webkit-autofill:hover,
+.field__input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--black);
+  caret-color: var(--black);
+  border-radius: var(--r-field-lg);
+  box-shadow: 0 0 0 1000px var(--field) inset;
+  transition: background-color 99999s ease-out;
 }
 .field__input::placeholder { color: var(--field-placeholder); }
 .field__icon { position: absolute; right: 24px; width: 17px; height: 17px; color: var(--black); display: grid; place-items: center; }

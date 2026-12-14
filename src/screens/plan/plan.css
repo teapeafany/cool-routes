@@ -1,0 +1,192 @@
+/* Plan home — cards float so the heat-driven map stays visible underneath */
+.plan-home {
+  position: absolute; top: 92px; left: var(--margin); right: var(--margin); bottom: 110px; z-index: 100;
+  overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 12px;
+  pointer-events: none;
+}
+.plan-home > * { pointer-events: auto; }
+.plan-home::-webkit-scrollbar { display: none; }
+.upcoming { background: #fff; border-radius: 20px; padding: 20px 18px 18px; box-shadow: var(--shadow-float); flex: none; }
+.upcoming h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.upcoming__list { display: flex; flex-direction: column; gap: 10px; margin-top: 15px; max-height: 200px; overflow-y: auto; scrollbar-width: none; }
+.plan-item { display: flex; align-items: center; gap: 18px; height: 76px; padding: 0 16px 0 10px; border-radius: 12px; background: var(--field); text-align: left; flex: none; }
+.plan-item__icon { width: 46px; height: 46px; border-radius: 50%; background: var(--teal-tint); color: var(--teal); display: grid; place-items: center; }
+.plan-item__text { display: flex; flex-direction: column; gap: 5px; }
+.plan-item__text strong { font-size: 14px; font-weight: 600; }
+.plan-item__text span { font-size: 12px; font-weight: 600; color: var(--teal); }
+.plan-item__text i { font-style: normal; margin: 0 6px; }
+.upcoming__empty { font-size: 13px; color: var(--gray-sub); margin: 0; }
+.plan-home__create { margin-top: 0; flex: none; }
+
+/* Plan Ahead — full-screen page (covers map; no sheet radius / scrim) */
+.page-sheet {
+  position: absolute; inset: 0; z-index: 310;
+  background: var(--white);
+  animation: fade-in 0.25s ease both;
+}
+.page-sheet__scroll { position: absolute; inset: 0; overflow-y: auto; padding: 0 var(--margin); scrollbar-width: none; }
+.page-sheet__scroll::-webkit-scrollbar { display: none; }
+/* Clear the status bar the same way Search / Map chrome do (y ≈ 92). */
+.page-sheet__head { display: flex; justify-content: space-between; align-items: center; padding-top: 92px; }
+.plan-name {
+  display: block; width: 100%; height: 52px; margin-top: 30px; padding: 0 18px;
+  border: 1px solid #bfd8da; border-radius: 12px; outline: 0; font-size: 15px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.plan-name:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(12, 128, 139, 0.1); }
+.plan-name::placeholder { color: var(--gray-placeholder); }
+.page-sheet .section-head { margin-top: 32px; }
+.page-sheet .chip-grid .chip { height: 45px; }
+.when-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 13px; }
+.when-chips .chip { padding: 0; font-size: 14px; }
+.when-confirm {
+  margin: 14px 0 0; font-size: 14px; font-weight: var(--font-weight-semibold); color: var(--teal); line-height: 1.3;
+}
+.page-sheet__foot { position: absolute; left: 38px; right: 38px; bottom: 50px; }
+
+/* iOS-style date/time picker */
+.ios-picker { margin-top: 18px; }
+.ios-picker__well {
+  position: relative; height: 180px; border-radius: 12px;
+  background: #f2f2f7; overflow: hidden;
+}
+.ios-picker__highlight {
+  position: absolute; left: 8px; right: 8px; top: 50%; height: 36px; margin-top: -18px;
+  border-radius: 8px; background: rgba(120, 120, 128, 0.16); pointer-events: none; z-index: 1;
+}
+.ios-picker__cols {
+  position: relative; z-index: 2; display: flex; align-items: stretch; justify-content: center;
+  height: 100%; gap: 2px; padding: 0 10px;
+}
+.ios-picker__col {
+  height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 28%, #000 72%, transparent 100%);
+}
+.ios-picker__col::-webkit-scrollbar { display: none; }
+.ios-picker__col--day { flex: 1.4; min-width: 0; }
+.ios-picker__col--hour,
+.ios-picker__col--min { flex: 0 0 44px; }
+.ios-picker__col--ampm { flex: 0 0 48px; }
+.ios-picker__item {
+  display: flex; align-items: center; justify-content: center;
+  width: 100%; height: 36px; scroll-snap-align: center;
+  font-family: var(--font-family-sf-pro); font-size: 20px; font-weight: 400;
+  letter-spacing: -0.3px; color: var(--black); opacity: 0.28;
+  white-space: nowrap; padding: 0 4px;
+}
+.ios-picker__col--day .ios-picker__item { justify-content: flex-end; padding-right: 10px; font-size: 17px; }
+.ios-picker__item.is-on { opacity: 1; font-weight: 510; }
+.ios-picker__colon {
+  display: flex; align-items: center; justify-content: center;
+  width: 10px; font-size: 20px; font-weight: 510; color: var(--black); pointer-events: none;
+}
+.when-cooler {
+  display: block; margin: 10px 0 0; padding: 0;
+  font-size: 13px; font-weight: var(--font-weight-semibold); color: var(--teal); text-align: left;
+}
+.when-cooler:active { opacity: 0.65; }
+.plan-layers-note {
+  margin: 12px 0 0; font-size: 13px; line-height: 1.35; color: var(--gray-sub);
+}
+.plan-layers-note strong { color: var(--black); font-weight: var(--font-weight-semibold); }
+.plan-repeat-note {
+  margin: 10px 0 0; font-size: 13px; line-height: 1.35; color: var(--teal);
+}
+.priority-hint { margin: 8px 0 0; font-size: 13px; color: var(--gray-sub); line-height: 1.3; }
+/* Live feedback under Mode / Priority chips */
+.choice-feedback {
+  display: flex; flex-direction: column; gap: 2px;
+  margin: 10px 0 0; padding: 10px 12px;
+  border-radius: 10px; background: rgba(12, 128, 139, 0.08);
+  font-size: 13px; line-height: 1.35; color: var(--dark-grey);
+  animation: choice-feedback-in 0.22s var(--ease-out) both;
+}
+.choice-feedback strong {
+  font-size: 14px; font-weight: var(--font-weight-semibold); color: var(--teal);
+}
+@keyframes choice-feedback-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Heat forecast card — browse (Plan home) vs locked (Plan Ahead) */
+.heat-card {
+  margin-top: 0; padding: 18px 18px 16px; border-radius: 14px; background: #fff;
+  box-shadow: var(--shadow-float); display: flex; flex-direction: column; flex: none;
+}
+.page-sheet .heat-card { margin-top: 20px; box-shadow: 0 2px 16px rgba(32, 28, 27, 0.08); }
+.heat-card small { font-size: 11px; color: var(--gray-sub); font-weight: var(--font-weight-semibold); letter-spacing: 0.02em; text-transform: uppercase; }
+.heat-card > strong { font-size: 22px; font-weight: 700; margin-top: 4px; letter-spacing: -0.4px; }
+.heat-card--locked > strong { font-size: 17px; font-weight: 600; }
+.heat-card__meta { font-weight: 500; color: var(--dark-grey); }
+.heat-card__comfort { font-size: 15px; font-weight: 600; color: var(--teal); margin-left: 6px; }
+.heat-card__hint { margin: 6px 0 0; font-size: 13px; color: var(--gray-sub); line-height: 1.3; }
+.heat-card__warn { margin: 6px 0 0; font-size: 12px; color: var(--tomato); }
+.heat-card__days { display: flex; gap: 8px; margin-top: 12px; }
+/* Extra top space so the knob’s floating ° clears the day chips */
+.heat-card--browse .heat-card__row { margin-top: 48px; }
+.heat-card__day {
+  flex: 1; height: 34px; border-radius: 100px; background: var(--chip);
+  font-size: 13px; font-weight: var(--font-weight-semibold); color: var(--black);
+}
+.heat-card__day.is-on { background: var(--teal); color: var(--white); }
+.heat-card__row { display: flex; align-items: center; gap: 10px; margin-top: 28px; color: var(--ink-2); }
+.heat-bar { position: relative; flex: 1; height: 10px; border-radius: 5px; cursor: pointer; touch-action: none; }
+.heat-bar__knob {
+  position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+  background: #2fa36b; border: 3px solid #fff; box-shadow: 0 1px 6px rgba(0,0,0,0.28); transition: left 0.2s var(--ease-out);
+}
+.heat-bar__knob em {
+  position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%);
+  font-style: normal; font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap;
+  line-height: 1; pointer-events: none;
+}
+.heat-card__ticks {
+  display: flex; justify-content: space-between; padding: 8px 28px 0;
+  font-size: 10px; color: var(--gray-sub); line-height: 1.25;
+}
+.heat-card__bound, .heat-day__bound {
+  display: flex; flex-direction: column; gap: 1px;
+}
+.heat-card__bound--end, .heat-day__bound--end { text-align: right; }
+.heat-card__bound em, .heat-day__bound em {
+  font-style: normal; font-size: 11px; font-weight: var(--font-weight-semibold); color: var(--black);
+}
+
+/* Locked = day chart (visual only), not a slider */
+.heat-day { margin-top: 18px; }
+.heat-day__track {
+  position: relative; height: 12px; border-radius: 6px; overflow: visible;
+}
+.heat-day__mark {
+  position: absolute; top: 50%; left: 0; width: 3px; height: 20px; margin: -10px 0 0 -1.5px;
+  border-radius: 2px; box-shadow: 0 0 0 2px #fff; pointer-events: none;
+  transition: left 0.25s var(--ease-out), background 0.25s;
+}
+.heat-day__ticks {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: start;
+  margin-top: 8px; font-size: 10px; color: var(--gray-sub); line-height: 1.25;
+}
+.heat-day__ticks > span:first-child { justify-self: start; }
+.heat-day__ticks > span:last-child { justify-self: end; }
+.heat-day__now { justify-self: center; align-self: center; font-size: 11px; font-weight: var(--font-weight-semibold); color: var(--black); }
+.heat-card__tip { margin: 10px 0 0; font-size: 13px; font-weight: 500; color: var(--black); }
+.heat-card__cta {
+  margin-top: 12px; height: 44px; border-radius: 100px; background: var(--teal); color: var(--white);
+  font-family: var(--font-family-sf-pro); font-size: 14px; font-weight: var(--font-weight-semibold);
+}
+.heat-card__cta:active { opacity: 0.85; }
+
+/* Expanding layers overlay on Plan home */
+.scrim--soft { background: rgba(32, 28, 27, 0.12); z-index: 280; }
+.plan-layers {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 300;
+  background: var(--white); border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  box-shadow: var(--shadow-sheet); padding: 28px var(--margin) 40px;
+  animation: sheet-in 0.4s var(--ease-sheet) both;
+}
+.plan-layers--preview { padding-bottom: 48px; }
+.plan-layers__head { display: flex; align-items: center; justify-content: space-between; }
+.plan-layers__hint { margin: 8px 0 0; font-size: 13px; color: var(--gray-sub); line-height: 1.35; }
+.plan-layers__list { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }

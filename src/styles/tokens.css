@@ -1,0 +1,118 @@
+/* ==========================================================================
+   Cool Routes design tokens.
+
+   SOURCE OF TRUTH: Figma variables, pulled via the Figma MCP and mapped 1:1
+   below (see "Figma variables"). Figma file: eZXSenikzsn5LIi5312eng.
+   Semantic aliases + measured values follow and point at the Figma vars where a
+   match is confirmed. Values still flagged TODO(figma) have NOT been confirmed
+   against a Figma variable yet — do not treat them as final.
+   ========================================================================== */
+:root {
+  /* ---- Figma variables (synced 1:1 via MCP) ------------------------------ */
+  /* Colors */
+  --black: #201c1b;             /* Figma: Black */
+  --white: #fefefe;             /* Figma: White */
+  --red: #e55d3f;               /* Figma: Red */
+  --teal: #0c808b;              /* Figma: Teal */
+  --route-teal: #296972;        /* Figma: Route Teal */
+  --orange: #f47121;            /* Figma: Orange */
+  --medium-grey: #bbbbbb;       /* Figma: Medium Grey */
+  --light-grey: #f8f8f8;        /* Figma: Light Grey */
+  --dark-grey: #6b6b6b;         /* Figma: Dark Grey */
+  --labels-primary: #000000;    /* Figma: Labels/Primary */
+  --neutral-black: #000000;     /* Figma: Neutral/Black */
+  --fills-secondary: #78788029; /* Figma: Fills/Secondary (iOS translucent fill) */
+  --accents-yellow: #ffcc00;    /* Figma: Accents/Yellow */
+  --accents-orange: #ff8d28;    /* Figma: Accents/Orange */
+  --accents-red: #ff383c;       /* Figma: Accents/Red */
+
+  /* Typography primitives */
+  --font-family-sf-pro: 'SF Pro Text', 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif; /* Figma: Typography/Font family/SF Pro */
+  --font-weight-regular: 400;   /* Figma: Typography/Font Weight/Regular */
+  --font-weight-medium: 510;    /* Figma: SF Pro Medium */
+  --font-weight-semibold: 600;  /* Figma: Typography/Font Weight/Semibold */
+  --size-body: 17px;            /* Figma: Size/Body */
+  --leading-body: 22px;         /* Figma: Leading/Body */
+  --letter-spacing-body: -0.43px; /* Figma: Typography/Letter spacing/Body */
+
+  /* Text styles (composite). letter-spacing can't live in the font shorthand,
+     so apply --letter-spacing-body alongside --text-body. */
+  --text-title: 700 54px/1 var(--font-family-sf-pro);               /* Figma: Title (SF Pro Bold 54) */
+  --text-heading-1: 700 48px/1 var(--font-family-sf-pro);           /* Figma: Heading 1 (SF Pro Bold 48) */
+  --text-heading-2: 700 36px/1 var(--font-family-sf-pro);           /* Figma: Heading 2 (SF Pro Bold 36) */
+  --text-subheading: 700 24px/1 var(--font-family-sf-pro);          /* Figma: Subheading (SF Pro Bold 24) */
+  --text-body: var(--font-weight-regular) var(--size-body)/var(--leading-body) var(--font-family-sf-pro); /* Figma: Body/Regular */
+  --text-body-2: var(--font-weight-regular) 16px/1 var(--font-family-sf-pro); /* Figma: Body 2 (SF Pro Regular 16) */
+
+  /* ---- Semantic aliases (map Figma vars onto roles used by components) --- */
+  --tomato: var(--red);     /* primary CTA, active tab, selected route outline */
+                            /* --orange: location dot, destination pin, progress (Figma Orange) */
+  --midnight: var(--black); /* text */
+  --snow: #f9f8f6;          /* TODO(figma): confirm — no variable found yet */
+  --wheat: #dfc3b5;         /* TODO(figma): confirm — no variable found yet */
+
+  /* Neutrals */
+  --ink: var(--black);
+  --ink-2: #4a4543;                 /* TODO(figma): confirm */
+  --gray-label: #6e6e6e;            /* TODO(figma): confirm vs Dark Grey #6b6b6b */
+  --gray-sub: #8f8f8f;              /* TODO(figma): confirm */
+  --gray-placeholder: #9c9c9c;      /* TODO(figma): confirm */
+  --gray-disabled: #c7c7c7;         /* TODO(figma): confirm vs Medium Grey #bbbbbb */
+  --field: var(--light-grey);       /* Figma: Light Grey #f8f8f8 */
+  --chip: #f6f6f6;                  /* Figma: Tags/chip unselected bg */
+  --toggle-off: #dcdcdc;            /* Figma: toggle off track */
+  --text-secondary: #606060;        /* Figma: muted text / placeholders (#606060) */
+  --text-tertiary: #717171;         /* Figma: sheet section labels (#717171) */
+  --field-placeholder: var(--text-secondary); /* Figma: Account Fields placeholder text */
+  --ink-strong: #141414;            /* Figma: Splash title near-black (#141414) */
+  --divider: #dcdcd8;               /* Figma: hairline rule (#dcdcd8) */
+  --field-border: #a9d4d8;          /* Figma: plan-name field border */
+  --line: #e6e6e6;                  /* TODO(figma): confirm */
+  --line-soft: #efefef;             /* TODO(figma): confirm */
+  --card-cool: #f6fafa;             /* TODO(figma): confirm */
+  --teal-tint: #e3eeef;             /* TODO(figma): confirm */
+  --peach-tint: #fbe7dc;            /* TODO(figma): confirm */
+
+  /* Map */
+  --map-street: #ffffff;            /* TODO(figma): confirm */
+  --map-block: #faf5f3;             /* TODO(figma): confirm */
+  --map-label: #f4c4ad;             /* TODO(figma): confirm */
+  --tree-fill: #5aa3a6;             /* TODO(figma): confirm */
+  --tree-stroke: #3d898d;           /* TODO(figma): confirm */
+  --route-alt: #b8b8b8;             /* TODO(figma): confirm */
+
+  /* Type — SF Pro on Apple devices, Inter elsewhere */
+  --font: var(--font-family-sf-pro);
+
+  /* Layout (402pt-wide frame) */
+  --screen-w: 402px;
+  --screen-h: 874px;
+  --margin: 28px;
+  --status-h: 54px;
+
+  /* Radii */
+  --r-field: 12px;              /* Figma: plan-name field radius */
+  --r-field-lg: 15px;           /* Figma: Account Fields field radius */
+  --r-card: 16px;
+  --r-sheet: 32px;              /* Figma: bottom-sheet top radius */
+  --r-pill: 999px;
+
+  /* Elevation */
+  --shadow-float: 0 4px 18px rgba(32, 28, 27, 0.08);
+  --shadow-btn: 0 8px 14px rgba(194, 194, 194, 0.25); /* Figma: Button drop-shadow (#c2c2c240) */
+  --shadow-btn-teal: 0 8px 14px rgba(194, 194, 194, 0.25); /* Figma: teal CTA uses the same neutral drop-shadow (#c2c2c240) */
+  --shadow-sheet: 0 -8px 14px rgba(194, 194, 194, 0.25); /* Figma: sheet upward shadow (#c2c2c240) */
+  --shadow-chrome: 0 8px 28px rgba(194, 194, 194, 0.25); /* Figma: round map buttons (#c2c2c240) */
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Animatable camera variables (map 2D ⇄ 3D) */
+@property --cx { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --cy { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --zoom { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --tilt { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --rot { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --k { syntax: '<number>'; inherits: true; initial-value: 0; }

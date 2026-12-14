@@ -1,0 +1,82 @@
+/* ---------- Stage around the device ---------- */
+.stage {
+  position: fixed; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: #e0e0e0;
+}
+.device-scale { transform-origin: center center; flex: none; }
+
+/* ---------- iPhone 16 Pro frame ---------- */
+.device {
+  position: relative;
+  width: calc(var(--screen-w) + 24px);
+  height: calc(var(--screen-h) + 24px);
+  border-radius: 68px;
+  padding: 12px;
+  background: linear-gradient(145deg, #3a3a3c, #1c1c1e 40%, #2c2c2e);
+  box-shadow:
+    0 0 0 1.5px #5a5a5e inset,
+    0 0 0 4px #121214 inset,
+    0 40px 80px rgba(0, 0, 0, 0.22),
+    0 12px 24px rgba(0, 0, 0, 0.12);
+}
+.device__btn { position: absolute; width: 4px; background: linear-gradient(90deg, #2a2a2c, #48484a); border-radius: 2px; }
+.device__btn--action { left: -3px; top: 150px; height: 34px; }
+.device__btn--vol-up { left: -3px; top: 212px; height: 62px; }
+.device__btn--vol-down { left: -3px; top: 290px; height: 62px; }
+.device__btn--power { right: -3px; top: 240px; height: 96px; }
+.device__btn--camera { right: -3px; top: 430px; height: 52px; width: 3px; }
+
+.screen {
+  position: relative;
+  width: var(--screen-w);
+  height: var(--screen-h);
+  border-radius: 56px;
+  overflow: hidden;
+  background: #fff;
+  isolation: isolate;
+  transform: translateZ(0);
+}
+
+/* ---------- Status bar & island ---------- */
+.statusbar {
+  position: absolute; top: 0; left: 0; right: 0; height: var(--status-h);
+  z-index: 900; pointer-events: none;
+  display: flex; align-items: flex-start; justify-content: space-between;
+  padding: 21px 30px 0 52px;
+  color: var(--ink);
+  transition: color 0.3s;
+}
+.statusbar--light { color: #fff; }
+.statusbar__time { font-size: 17px; font-weight: 600; letter-spacing: -0.2px; line-height: 22px; width: 44px; text-align: center; }
+.statusbar__icons { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.island {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+  width: 125px; height: 37px; border-radius: 20px; background: #000; z-index: 950;
+}
+.home-indicator {
+  position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+  width: 144px; height: 5px; border-radius: 3px; background: var(--ink); z-index: 950; pointer-events: none;
+  transition: background 0.3s;
+}
+.home-indicator--light { background: #fff; }
+
+/* ---------- Dev panel (outside the phone) ---------- */
+.devpanel {
+  position: fixed; left: 20px; top: 20px; bottom: 20px; width: 210px;
+  display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
+  font-size: 12px; color: #444; z-index: 10;
+}
+.devpanel h4 { margin: 14px 0 4px; font-size: 11px; font-weight: 600; color: #888; letter-spacing: 0.2px; }
+.devpanel h4:first-child { margin-top: 0; }
+.devpanel button {
+  text-align: left; padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,0.55);
+  font-size: 12px; color: #333;
+}
+.devpanel button:hover { background: #fff; }
+.devpanel button.is-on { background: var(--teal); color: #fff; }
+.devpanel__toggle {
+  position: fixed; left: 20px; bottom: 20px; z-index: 11;
+  padding: 6px 10px; border-radius: 8px; background: rgba(255,255,255,0.7); font-size: 12px;
+}
+@media (max-width: 900px) { .devpanel { display: none; } }

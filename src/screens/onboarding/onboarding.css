@@ -1,0 +1,60 @@
+/* ---------- Shared onboarding layout (402×874 frame) ---------- */
+.onb { position: absolute; inset: 0; background: #fff; animation: onb-in 0.35s var(--ease-out) both; }
+@keyframes onb-in { from { opacity: 0; transform: translateX(16px); } }
+.onb__header {
+  position: absolute; top: 92px; left: var(--margin); right: var(--margin); height: 44px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.onb__header .progress { position: absolute; left: 50%; transform: translateX(-50%); }
+.onb__skip { font-size: 16px; color: var(--dark-grey); padding: 8px 0 8px 12px; }
+.onb__body { position: absolute; top: 184px; left: var(--margin); right: var(--margin); }
+.onb__intro .t-sub { margin-top: 8px; }
+.onb__footer { position: absolute; left: var(--margin); right: var(--margin); bottom: 33px; }
+.onb__login { text-align: center; font-size: 12px; color: var(--text-secondary); margin: 0 0 13px; }
+.onb__login button { color: var(--orange); text-decoration: underline; text-underline-offset: 2px; font-size: 12px; }
+
+/* Sign up (Figma: Account Creation 01 / Data, node 2312:1771) */
+.signup__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 32px; }
+.signup__grid .field--wide { grid-column: 1 / -1; }
+.signup__loc { margin-top: 32px; display: flex; flex-direction: column; gap: 12px; }
+/* Current Location CTA: teal, SF Pro Medium 14, radius 100, neutral shadow (padding 16/24 → 51px). */
+.loc-btn { height: 51px; font-size: 14px; font-weight: var(--font-weight-medium); }
+.loc-btn.is-set { gap: 8px; }
+
+/* Personalize */
+.pers__group { margin-top: 32px; }
+.pers__group:first-of-type { margin-top: 32px; }
+.pers__hint { margin: 6px 0 0; font-size: 13px; line-height: 1.35; color: var(--text-secondary); }
+.pers__chips { display: flex; flex-wrap: wrap; gap: 8px 6px; margin-top: 11px; }
+.pers__chips .chip { padding: 0 25px; }
+
+/* Scoring */
+.score__cards { margin-top: 24px; display: flex; flex-direction: column; gap: 14px; }
+.score-card {
+  display: flex; gap: 20px; align-items: flex-start;
+  background: var(--card-cool); border-radius: 10px; padding: 16px 18px; min-height: 95px; color: var(--teal);
+}
+.score-card svg { flex: none; margin-top: 2px; }
+.score-card h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); line-height: 20px; }
+.score-card p { margin: 5px 0 0; font-size: 12.5px; line-height: 15px; color: var(--ink-2); }
+.score__note { margin-top: 24px; background: var(--field); border-radius: 10px; height: 54px; display: flex; align-items: center; padding: 0 16px; font-size: 12px; white-space: nowrap; color: var(--ink); }
+
+/* Splash (Figma: Opening Onboarding 1 / Greeting, node 2312:1836) */
+.splash { animation: fade-in 0.5s ease both; }
+.splash__logos { position: absolute; top: 95px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 19.5px; }
+.splash__logos img { display: block; }
+.splash__logos img:first-child { clip-path: inset(0 2px 0 0); } /* hides a 1px edge line baked into the exported PNG */
+/* Forest illustration. Figma Forest-bro 1 is 486×486 overflowing the frame (left -42),
+   but the exported splash-forest.svg has a 402×486 viewBox (edges clipped on export).
+   Kept at the asset's native 402 width to avoid distortion. TODO(figma): re-export
+   node 2798:2678 at 486×486 for full-width parity, then use width:486; left:-42. */
+.splash__art { position: absolute; top: 149px; left: 0; width: 402px; height: 486px; }
+.splash__copy { position: absolute; top: 650px; left: 0; right: 0; text-align: center; }
+/* "presents": SF Pro Regular 13 / Dark Grey, between two 91px #dcdcd8 rules, gap 12. */
+.splash__presents { display: flex; align-items: center; gap: 12px; justify-content: center; font-size: 13px; color: var(--dark-grey); }
+.splash__presents::before, .splash__presents::after { content: ''; width: 91px; height: 1px; background: var(--divider); }
+/* "Cool Routes": SF Pro Bold 32 / 1.25 / -0.6 / #141414. Tagline: SF Pro Medium 18 / 1.25 / #606060. gap 12. */
+.splash__title { margin: 15px 0 0; font-size: 32px; line-height: 1.25; font-weight: 700; letter-spacing: -0.6px; color: var(--ink-strong); }
+.splash__tag { margin: 12px auto 0; font-size: 18px; line-height: 1.25; font-weight: 510; letter-spacing: -0.6px; color: var(--text-secondary); max-width: 286px; }
+
+.launch { position: absolute; inset: 0; background: #fff; }

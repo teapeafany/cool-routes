@@ -62,7 +62,7 @@
 .field__box:focus-within { box-shadow: inset 0 0 0 1.5px rgba(12, 128, 139, 0.45); }
 .field.has-error .field__box { box-shadow: inset 0 0 0 1.5px rgba(229, 93, 63, 0.7); }
 .field__input {
-  flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent;
+  flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent;
   padding: 16px 24px; font-family: var(--font-family-sf-pro); font-size: 14px; color: var(--black);
 }
 .field__input::placeholder { color: var(--field-placeholder); }

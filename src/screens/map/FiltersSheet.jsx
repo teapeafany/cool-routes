@@ -43,7 +43,7 @@ export default function FiltersSheet() {
   return (
     <>
       <div className="scrim" onClick={() => setOverlay(null)} />
-      <Sheet height={648} className="filters">
+      <Sheet height={700} className="filters">
         <div className="sheet-head">
           <h2 className="t-sheet-title">Map filters</h2>
           <CloseButton onClick={() => setOverlay(null)} />
@@ -75,6 +75,10 @@ export default function FiltersSheet() {
               </div>
             ))}
           </div>
+
+          <p className="filters__boundary-note">
+            The dark outline is the Cool Routes service area. Outside it, the map is greyed out — routes stay inside the boundary.
+          </p>
         </div>
       </Sheet>
     </>

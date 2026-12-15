@@ -1,292 +1,211 @@
-import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { WORLD } from './world.js';
 import {
-  BLOCKS, BUILDINGS, TREES, FOUNTAINS, TRANSIT, EXTENT, VX, HY, V_NAMES, H_NAMES, PARK, WORLD, rng,
-} from './world.js';
+  ATL_ORIGIN,
+  worldToLngLat,
+  lngLatToWorld,
+  worldZoomToMap,
+  mapZoomToWorld,
+  serviceMaxBounds,
+  serviceMaskGeoJSON,
+  serviceBoundaryGeoJSON,
+  streetLabelAnchors,
+  pointsToLineGeoJSON,
+} from './geo.js';
+import { buildingsGeoJSON, shadeGeoJSON, TREES, FOUNTAINS, TRANSIT } from './overlays.js';
+import { styleFor, styleTransform, loadStyle, applyOriginalMapLook, VOID } from './tiles.js';
 import { pathLength, pointAt } from './routing.js';
-import { Droplet, MapPin, Thermometer, TreePine } from '../components/Icons';
-import { BusFront } from '../components/Icons';
+import { MapPin, Thermometer, TreePine, Droplet, BusFront } from '../components/Icons';
 import { fmtTemp } from '../lib/format.js';
 import { heatVisual } from '../lib/weather.js';
 import './map.css';
 
 const VIEW_W = 402;
 const VIEW_H = 874;
-const CENTER = { x: VIEW_W / 2, y: VIEW_H / 2 };
-const ZOOM_MIN = 0.42;
-const ZOOM_MAX = 2.4;
-const TILT_3D = 58;
+const MAX_BOUNDS = serviceMaxBounds(0.1);
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const rad = (d) => (d * Math.PI) / 180;
-
-const PERSPECTIVE = 1100;
-/** world point (+ height above ground) → screen point, matching the CSS stage transform */
-function project(x, y, h, c) {
-  const r = rad(c.rot), t = rad(c.tilt);
-  const dx = x - c.cx, dy = y - c.cy;
-  const rx = (dx * Math.cos(r) - dy * Math.sin(r)) * c.zoom;
-  const ry = (dx * Math.sin(r) + dy * Math.cos(r)) * c.zoom;
-  const hz = h * c.zoom;
-  const y2 = ry * Math.cos(t) - hz * Math.sin(t);
-  const z2 = ry * Math.sin(t) + hz * Math.cos(t);
-  const f = PERSPECTIVE / (PERSPECTIVE - z2);
-  return { x: CENTER.x + rx * f, y: CENTER.y + y2 * f, ok: PERSPECTIVE - z2 > 60 };
+function bearingFromWorldHeading(h) {
+  if (h == null || Number.isNaN(h)) return 0;
+  return (h * 180) / Math.PI + 90;
 }
 
-/** screen-space offset → world-space offset for the current camera */
-function screenToWorld(dx, dy, cam) {
-  const tiltK = Math.cos(rad(cam.tilt)) || 1;
-  const sx = dx / cam.zoom;
-  const sy = dy / cam.zoom / Math.max(0.35, tiltK);
-  const r = rad(-cam.rot);
-  return { x: sx * Math.cos(r) - sy * Math.sin(r), y: sx * Math.sin(r) + sy * Math.cos(r) };
+function mountReactMarker(map, ll, className, node, anchor = 'bottom') {
+  const el = document.createElement('div');
+  el.className = className;
+  const root = createRoot(el);
+  root.render(node);
+  const marker = new maplibregl.Marker({ element: el, anchor }).setLngLat([ll.lng, ll.lat]).addTo(map);
+  return {
+    marker,
+    setLngLat: (next) => marker.setLngLat([next.lng, next.lat]),
+    remove: () => {
+      marker.remove();
+      setTimeout(() => root.unmount(), 0);
+    },
+  };
 }
 
-/* ======================================================================== */
-/*  Static layers (memoised — the camera moves via CSS variables only)      */
-/* ======================================================================== */
-
-const satTint = (() => {
-  const r = rng(5);
-  const palette = ['#7c8370', '#8a8676', '#6f7a66', '#958d7c', '#7a7f75', '#858a72'];
-  const m = {};
-  BLOCKS.forEach((b) => (m[b.id] = palette[Math.floor(r() * palette.length)]));
-  return m;
-})();
-
-const BaseLayer = memo(function BaseLayer({ styleName, showShade, showTrees, shadeStrength = 1 }) {
-  const w = EXTENT.x1 - EXTENT.x0;
-  const h = EXTENT.y1 - EXTENT.y0;
-  const sat = styleName === 'satellite';
-  const labels = [];
-  HY.forEach((y, i) => {
-    for (let k = 0; k < VX.length - 1; k += 3) {
-      labels.push(
-        <text key={`h${i}${k}`} className="m-label" x={VX[k] + 74} y={y + 3.5} textAnchor="middle">
-          {H_NAMES[i].toUpperCase()}
-        </text>
-      );
-    }
-  });
-  VX.forEach((x, i) => {
-    for (let k = 1; k < HY.length - 1; k += 3) {
-      labels.push(
-        <text key={`v${i}${k}`} className="m-label" transform={`translate(${x + 3.5} ${HY[k] + 140}) rotate(-90)`} textAnchor="middle">
-          {V_NAMES[i].toUpperCase()}
-        </text>
-      );
-    }
-  });
-
-  return (
-    <svg
-      className="map-base"
-      width={w}
-      height={h}
-      viewBox={`${EXTENT.x0} ${EXTENT.y0} ${w} ${h}`}
-      style={{ left: EXTENT.x0, top: EXTENT.y0 }}
-    >
-      <defs>
-        <filter id="satNoise" x="0" y="0" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" />
-          <feColorMatrix values="0 0 0 0 0.25  0 0 0 0 0.24  0 0 0 0 0.2  0 0 0 0.9 0" />
-        </filter>
-        <radialGradient id="shadeGlow">
-          <stop offset="0%" stopColor="var(--shade-color)" stopOpacity="0.55" />
-          <stop offset="100%" stopColor="var(--shade-color)" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <rect className="m-street" x={EXTENT.x0} y={EXTENT.y0} width={w} height={h} />
-      {BLOCKS.map((b) => (
-        <rect
-          key={b.id}
-          className="m-block"
-          x={b.x}
-          y={b.y}
-          width={b.w}
-          height={b.h}
-          rx="8"
-          style={sat ? { fill: satTint[b.id] } : undefined}
-        />
-      ))}
-      <rect className="m-park" x={PARK.x} y={PARK.y} width={PARK.w} height={PARK.h} rx="8" />
-      {sat && <rect x={EXTENT.x0} y={EXTENT.y0} width={w} height={h} filter="url(#satNoise)" opacity="0.45" style={{ mixBlendMode: 'multiply' }} />}
-      {!sat && labels}
-      <g
-        className={`m-shade ${showShade && showTrees ? 'is-on' : ''}`}
-        style={{ '--shade-strength': shadeStrength }}
-      >
-        {TREES.map((t) => (
-          <circle key={t.id} cx={t.x} cy={t.y} r="30" fill="url(#shadeGlow)" />
-        ))}
-      </g>
-    </svg>
-  );
-});
-
-const Buildings = memo(function Buildings({ visible, walls, near }) {
-  const list = useMemo(
-    () =>
-      BUILDINGS.filter((b) => {
-        if (!near) return b.core;
-        return Math.hypot(b.x + b.w / 2 - near.x, b.y + b.h / 2 - near.y) < 760;
-      }),
-    [near]
-  );
-  return (
-    <div className={`bldgs ${visible ? 'is-on' : ''}`}>
-      {list.map((b) => (
-        <div key={b.id} className="bldg" style={{ left: b.x, top: b.y, width: b.w, height: b.h, '--bh': b.height }}>
-          {walls && (
-            <>
-              <i className="bldg__n" />
-              <i className="bldg__w" />
-              <i className="bldg__e" />
-              <i className="bldg__s" />
-            </>
-          )}
-          <i className="bldg__top" />
-        </div>
-      ))}
-    </div>
-  );
-});
-
-/** Top-down tree glyph — layered canopy + bole so it reads as a tree, not a teal dot. */
-function TreeGlyph({ variant = 0 }) {
+/** Original top-down tree glyph (SVG) — same look as the CSS map. */
+function makeTreeMarkerEl(variant = 0, scale = 1) {
+  const el = document.createElement('div');
+  el.className = 'atl-tree';
+  el.style.setProperty('--ts', String(scale));
   const rot = (variant % 5) * 18 - 36;
-  return (
-    <svg className="tree__glyph" viewBox="-16 -16 32 32" width="32" height="32" aria-hidden>
-      <ellipse className="tree__ground" cx="1.5" cy="4" rx="11" ry="7.5" />
-      <g transform={`rotate(${rot})`}>
-        <circle className="tree__leaf tree__leaf--deep" cx="-4.5" cy="1" r="8.2" />
-        <circle className="tree__leaf tree__leaf--mid" cx="5" cy="2" r="7.4" />
-        <circle className="tree__leaf tree__leaf--lit" cx="0.5" cy="-5" r="7.8" />
-        <circle className="tree__leaf tree__leaf--mid" cx="2" cy="0.5" r="5.6" />
-        <circle className="tree__leaf tree__leaf--bright" cx="-1.5" cy="-2.5" r="4.2" />
-        <circle className="tree__bole" cx="0.2" cy="0.4" r="1.85" />
-      </g>
-    </svg>
-  );
+  el.innerHTML = `<svg class="tree__glyph" viewBox="-16 -16 32 32" width="32" height="32" aria-hidden="true">
+    <ellipse class="tree__ground" cx="1.5" cy="4" rx="11" ry="7.5"></ellipse>
+    <g transform="rotate(${rot})">
+      <circle class="tree__leaf tree__leaf--deep" cx="-4.5" cy="1" r="8.2"></circle>
+      <circle class="tree__leaf tree__leaf--mid" cx="5" cy="2" r="7.4"></circle>
+      <circle class="tree__leaf tree__leaf--lit" cx="0.5" cy="-5" r="7.8"></circle>
+      <circle class="tree__leaf tree__leaf--mid" cx="2" cy="0.5" r="5.6"></circle>
+      <circle class="tree__leaf tree__leaf--bright" cx="-1.5" cy="-2.5" r="4.2"></circle>
+      <circle class="tree__bole" cx="0.2" cy="0.4" r="1.85"></circle>
+    </g>
+  </svg>`;
+  return el;
 }
 
-const Trees = memo(function Trees({ visible }) {
-  return (
-    <div className={`trees ${visible ? 'is-on' : ''}`}>
-      {TREES.map((t, i) => {
-        const scale = Math.max(0.75, Math.min(1.35, (t.circles?.[0]?.r || 9) / 9));
-        return (
-          <div
-            key={t.id}
-            className="tree"
-            style={{ left: t.x, top: t.y, '--d': `${(i % 40) * 8}ms`, '--ts': scale }}
-          >
-            <span className="tree__trunk" />
-            <div className="tree__bb">
-              <TreeGlyph variant={i} />
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-});
+/** Service dim/outline + routes + buildings + trees/shade + labels. POIs are HTML markers. */
+function addOverlayLayers(map, styleName = 'light') {
+  const dark = styleName === 'dark';
+  const sat = styleName === 'satellite';
+  // Match live Cool Routes: medium grey veil + hard black outline
+  const dimColor = dark ? '#000000' : sat ? '#12161a' : '#8a8a8a';
+  const dimOpacity = dark ? 0.58 : sat ? 0.52 : 0.5;
+  const strokeColor = dark ? '#f0ebe6' : '#111111';
+  const bldgFill = dark ? '#4a4a4a' : sat ? '#b9b5ab' : '#fffdfc';
+  const bldgWall = dark ? '#2f2f2f' : sat ? '#6e6b64' : '#efdcd3';
+  const bldgEdge = dark ? '#555' : sat ? '#9a968c' : '#eedfd7';
 
-const Pois = memo(function Pois({ fountains, transit, selected, onSelect, clearNear = null }) {
-  const near = (p) => clearNear && Math.hypot(p.x - clearNear.x, p.y - clearNear.y) < 55;
-  const render = (list, on, kind) =>
-    on &&
-    list.map((p, i) => (
-      <button
-        key={p.id}
-        className={`ov poi poi--${kind}${near(p) ? ' is-dimmed' : ''}`}
-        data-wx={p.x}
-        data-wy={p.y}
-        data-lift="4"
-        style={{ animationDelay: `${i * 35}ms` }}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (near(p)) return;
-          onSelect(selected === p.id ? null : p.id);
-        }}
-        aria-label={p.name}
-        aria-hidden={near(p) || undefined}
-      >
-        <span className="ov__anchor">
-          <span className="poi__badge">{kind === 'fountain' ? <Droplet size={14} strokeWidth={2} /> : <BusFront size={14} strokeWidth={1.9} />}</span>
-        {selected === p.id && !near(p) && (
-          <span className="poi__callout">
-            <strong>{p.name}</strong>
-            <span>{kind === 'fountain' ? 'Refill station · open now' : 'Next bus in 6 min'}</span>
-          </span>
-        )}
-        </span>
-      </button>
-    ));
-  return (
-    <>
-      {render(FOUNTAINS, fountains, 'fountain')}
-      {render(TRANSIT, transit, 'transit')}
-    </>
-  );
-});
+  if (!map.getSource('service-mask')) {
+    map.addSource('service-mask', { type: 'geojson', data: serviceMaskGeoJSON() });
+    map.addLayer({
+      id: 'service-mask',
+      type: 'fill',
+      source: 'service-mask',
+      paint: {
+        'fill-color': dimColor,
+        'fill-opacity': dimOpacity,
+        'fill-antialias': true,
+      },
+    });
+  } else {
+    map.getSource('service-mask').setData(serviceMaskGeoJSON());
+    if (map.getLayer('service-mask')) {
+      map.setPaintProperty('service-mask', 'fill-color', dimColor);
+      map.setPaintProperty('service-mask', 'fill-opacity', dimOpacity);
+    }
+  }
 
-/* ======================================================================== */
-/*  Route layer                                                              */
-/* ======================================================================== */
-function RouteLayer({ routes, selectedId, onSelect, progress = null, labelTemp }) {
-  if (!routes?.length) return null;
-  const w = EXTENT.x1 - EXTENT.x0;
-  const h = EXTENT.y1 - EXTENT.y0;
-  const d = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ');
-  const sel = routes.find((r) => r.id === selectedId);
-  const others = routes.filter((r) => r.id !== selectedId);
-  const selLen = sel ? pathLength(sel.pts) : 0;
-  const traveled = progress != null && sel ? pointAt(sel.pts, selLen * progress) : null;
+  if (!map.getSource('service-boundary')) {
+    map.addSource('service-boundary', { type: 'geojson', data: serviceBoundaryGeoJSON() });
+    map.addLayer({
+      id: 'service-boundary',
+      type: 'line',
+      source: 'service-boundary',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': strokeColor, 'line-width': 3, 'line-opacity': 1 },
+    });
+  } else {
+    map.getSource('service-boundary').setData(serviceBoundaryGeoJSON());
+    if (map.getLayer('service-boundary')) {
+      map.setPaintProperty('service-boundary', 'line-color', strokeColor);
+      map.setPaintProperty('service-boundary', 'line-width', 3);
+    }
+  }
 
-  return (
-    <svg className="map-routes" width={w} height={h} viewBox={`${EXTENT.x0} ${EXTENT.y0} ${w} ${h}`} style={{ left: EXTENT.x0, top: EXTENT.y0 }}>
-      {progress == null &&
-        others.map((r) => (
-          <g key={r.id} className="route route--alt" onClick={() => onSelect?.(r.id)}>
-            <path className="route__hit" d={d(r.pts)} />
-            <path className="route__line" d={d(r.pts)} />
-          </g>
-        ))}
-      {sel && (
-        <g className="route route--sel">
-          <path className="route__casing" d={d(sel.pts)} />
-          <path key={sel.id + routes.length} className="route__line route__line--draw" d={d(sel.pts)} style={{ '--len': selLen }} />
-          {traveled && (
-            <path
-              className="route__done"
-              d={d([...sel.pts.slice(0, traveled.seg + 1), traveled])}
-            />
-          )}
-        </g>
-      )}
-    </svg>
-  );
+  if (!map.getSource('buildings')) {
+    map.addSource('buildings', { type: 'geojson', data: buildingsGeoJSON() });
+    map.addLayer({
+      id: 'buildings-2d',
+      type: 'fill',
+      source: 'buildings',
+      layout: { visibility: 'none' },
+      paint: { 'fill-color': bldgFill, 'fill-opacity': 0.92, 'fill-outline-color': bldgEdge },
+    });
+    map.addLayer({
+      id: 'buildings-3d',
+      type: 'fill-extrusion',
+      source: 'buildings',
+      layout: { visibility: 'none' },
+      paint: {
+        'fill-extrusion-color': bldgWall,
+        'fill-extrusion-height': ['get', 'height'],
+        'fill-extrusion-base': 0,
+        'fill-extrusion-opacity': 0.92,
+      },
+    });
+  } else {
+    if (map.getLayer('buildings-2d')) {
+      map.setPaintProperty('buildings-2d', 'fill-color', bldgFill);
+      map.setPaintProperty('buildings-2d', 'fill-outline-color', bldgEdge);
+    }
+    if (map.getLayer('buildings-3d')) map.setPaintProperty('buildings-3d', 'fill-extrusion-color', bldgWall);
+  }
+
+  if (!map.getSource('routes-alt')) {
+    map.addSource('routes-alt', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addSource('routes-sel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'routes-alt',
+      type: 'line',
+      source: 'routes-alt',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': styleName === 'dark' ? '#6b6b6b' : '#b8b8b8',
+        'line-width': 5,
+        'line-opacity': 0.95,
+      },
+    });
+    map.addLayer({
+      id: 'routes-sel-casing',
+      type: 'line',
+      source: 'routes-sel',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#ffffff', 'line-width': 9 },
+    });
+    map.addLayer({
+      id: 'routes-sel',
+      type: 'line',
+      source: 'routes-sel',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#0c808b', 'line-width': 5.5 },
+    });
+  }
+
+  if (!map.getSource('shade')) {
+    map.addSource('shade', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    map.addLayer({
+      id: 'shade',
+      type: 'circle',
+      source: 'shade',
+      layout: { visibility: 'none' },
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 14, 16, 28, 18, 40],
+        'circle-color': '#2f7a5c',
+        'circle-opacity': 0.18,
+        'circle-blur': 0.75,
+      },
+    });
+  }
+
+  // Tree canopies + street names are HTML markers (glyphs are unreliable on some basemap hosts).
+  // Shade glow stays as a circle layer.
+
+  applyOriginalMapLook(map, styleName);
+
+  // Veil + outline above basemap / buildings so the fence always reads when zoomed out
+  try {
+    if (map.getLayer('service-mask')) map.moveLayer('service-mask');
+    if (map.getLayer('service-boundary')) map.moveLayer('service-boundary');
+  } catch {
+    /* ignore */
+  }
 }
 
-function RouteLabel({ route, unit }) {
-  const L = pathLength(route.pts);
-  const p = pointAt(route.pts, L * 0.5);
-  const vertical = Math.abs(Math.cos(p.heading)) < 0.5;
-  return (
-    <div className={`ov route-label ${vertical ? 'is-left' : 'is-up'}`} data-wx={p.x} data-wy={p.y} data-lift="10" key={route.id}>
-      <div className="ov__anchor"><div className="route-label__box">
-        <strong>{route.minutes} mins</strong>
-        <span><Thermometer size={11} strokeWidth={2} />{fmtTemp(route.tempF, unit)}</span>
-        <span><TreePine size={11} strokeWidth={2} />{route.greenery}%</span>
-      </div></div>
-    </div>
-  );
-}
-
-/* ======================================================================== */
-/*  MapView                                                                  */
-/* ======================================================================== */
 const MapView = forwardRef(function MapView(
   {
     styleName = 'light',
@@ -296,11 +215,10 @@ const MapView = forwardRef(function MapView(
     selectedId,
     onSelectRoute,
     user,
-    userOverride, // position during navigation
-    userHeading = null, // radians, world space (atan2); drives the direction cone
-    origin, // non-current-location start (saved routes)
+    userOverride,
+    userHeading = null,
+    origin,
     destination,
-    showTrees = false,
     mode3D = false,
     progress = null,
     pickMode = false,
@@ -308,249 +226,641 @@ const MapView = forwardRef(function MapView(
     showLabel = true,
     pickedPoint,
     onUserGesture,
-    /** { day, hour, minute } — when set, map veil + shade track this heat browse time */
     heatWhen = null,
   },
   ref
 ) {
   const rootRef = useRef(null);
-  const stageRef = useRef(null);
-  const cam = useRef({ cx: user.x, cy: user.y - 10, zoom: 1, tilt: 0, rot: 0, k: 0 });
+  const mapRef = useRef(null);
+  const markersRef = useRef({});
+  const styleNameRef = useRef(null);
+  const [ready, setReady] = useState(false);
+  const [markerEpoch, setMarkerEpoch] = useState(0);
   const [selPoi, setSelPoi] = useState(null);
-  const [walls, setWalls] = useState(false);
-  const [near, setNear] = useState(null);
+  const pickRef = useRef({ pickMode, onPick });
+  pickRef.current = { pickMode, onPick };
+  const gestureRef = useRef(onUserGesture);
+  gestureRef.current = onUserGesture;
+  const routesRef = useRef(routes);
+  routesRef.current = routes;
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
+  const onSelectRef = useRef(onSelectRoute);
+  onSelectRef.current = onSelectRoute;
+  const styleRef = useRef(styleName);
+  styleRef.current = styleName;
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
 
-  const apply = useCallback((next, { animate = true } = {}) => {
-    cam.current = { ...cam.current, ...next };
-    const s = stageRef.current;
-    if (!s) return;
-    s.classList.toggle('snap', !animate);
-    const c = cam.current;
-    s.style.setProperty('--cx', c.cx);
-    s.style.setProperty('--cy', c.cy);
-    s.style.setProperty('--zoom', c.zoom);
-    s.style.setProperty('--tilt', c.tilt);
-    s.style.setProperty('--rot', c.rot);
-    s.style.setProperty('--k', c.k);
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+
+  const refreshRoutes = useCallback(() => {
+    const map = mapRef.current;
+    if (!map?.getSource('routes-sel')) return;
+    const list = routesRef.current || [];
+    const sel = selectedRef.current;
+    const alts = list.filter((r) => r.id !== sel && progressRef.current == null);
+    const selected = list.find((r) => r.id === sel);
+    map.getSource('routes-alt').setData({
+      type: 'FeatureCollection',
+      features: alts.map((r) => ({ ...pointsToLineGeoJSON(r.pts), properties: { id: r.id } })),
+    });
+    map.getSource('routes-sel').setData({
+      type: 'FeatureCollection',
+      features: selected ? [{ ...pointsToLineGeoJSON(selected.pts), properties: { id: selected.id } }] : [],
+    });
   }, []);
 
-  useEffect(() => apply(cam.current, { animate: false }), [apply]);
+  const mode3DRef = useRef(mode3D);
+  mode3DRef.current = mode3D;
 
-  /* ---- 2D overlay markers follow the (animated) 3D camera every frame ---- */
-  const overlayRef = useRef(null);
-  useEffect(() => {
-    let raf;
-    const loop = () => {
-      const s = stageRef.current, o = overlayRef.current;
-      if (s && o) {
-        const cs = getComputedStyle(s);
-        const v = (n, d = 0) => { const x = parseFloat(cs.getPropertyValue(n)); return Number.isFinite(x) ? x : d; };
-        const c = { cx: v('--cx'), cy: v('--cy'), zoom: v('--zoom', 1), tilt: v('--tilt'), rot: v('--rot'), k: v('--k') };
-        o.querySelectorAll('[data-wx]').forEach((el) => {
-          const p = project(+el.dataset.wx, +el.dataset.wy, (+el.dataset.lift || 0) * c.k * 6, c);
-          el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
-          el.style.visibility = p.ok ? '' : 'hidden';
-        });
-      }
-      raf = requestAnimationFrame(loop);
+  const refreshLayers = useCallback(() => {
+    const map = mapRef.current;
+    const L = layersRef.current || {};
+    if (!map?.getSource('shade') && !map?.getSource('buildings')) return;
+    const treesOn = !!L.trees;
+    const empty = { type: 'FeatureCollection', features: [] };
+    if (map.getSource('shade')) {
+      map.getSource('shade').setData(treesOn ? shadeGeoJSON() : empty);
+      if (map.getLayer('shade')) map.setLayoutProperty('shade', 'visibility', treesOn ? 'visible' : 'none');
+    }
+    const vis = (id, on) => {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    const showBldg = !!L.buildings || !!mode3DRef.current;
+    const extrude = !!mode3DRef.current;
+    vis('buildings-2d', showBldg && !extrude);
+    vis('buildings-3d', showBldg && extrude);
   }, []);
 
-  /* ---- camera API used by screens ---- */
+  const refreshRoutesRef = useRef(refreshRoutes);
+  refreshRoutesRef.current = refreshRoutes;
+  const refreshLayersRef = useRef(refreshLayers);
+  refreshLayersRef.current = refreshLayers;
+
+  /* ---- create map ---- */
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el) return undefined;
+
+    const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 2, 3) : 2;
+    const map = new maplibregl.Map({
+      container: el,
+      style: {
+        version: 8,
+        sources: {},
+        layers: [{ id: 'background', type: 'background', paint: { 'background-color': VOID.light } }],
+      },
+      center: [ATL_ORIGIN.lng, ATL_ORIGIN.lat],
+      zoom: worldZoomToMap(1),
+      minZoom: 10,
+      maxZoom: 18.5,
+      maxBounds: MAX_BOUNDS,
+      maxPitch: 70,
+      pitch: 0,
+      bearing: 0,
+      pixelRatio: dpr,
+      dragPan: true,
+      dragRotate: true,
+      scrollZoom: true,
+      boxZoom: true,
+      doubleClickZoom: true,
+      keyboard: true,
+      touchZoomRotate: true,
+      touchPitch: true,
+      pitchWithRotate: true,
+      cooperativeGestures: false,
+      attributionControl: false,
+      fadeDuration: 0,
+      renderWorldCopies: false,
+    });
+    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+    map.scrollZoom.setWheelZoomRate(1 / 280);
+    map.scrollZoom.setZoomRate(1 / 80);
+    map.touchZoomRotate.enable();
+    map.touchZoomRotate.enableRotation();
+    mapRef.current = map;
+
+    // Only real pointer/touch/wheel gestures — programmatic easeTo/jumpTo also
+    // fire zoom/rotate events and must not pause nav follow.
+    const bumpGesture = (e) => {
+      if (!e?.originalEvent) return;
+      gestureRef.current?.();
+    };
+    map.on('dragstart', bumpGesture);
+    map.on('zoomstart', bumpGesture);
+    map.on('rotatestart', bumpGesture);
+    map.on('pitchstart', bumpGesture);
+
+    map.on('click', (e) => {
+      setSelPoi(null);
+      const { pickMode: pm, onPick: op } = pickRef.current;
+      if (pm && op) op(lngLatToWorld({ lng: e.lngLat.lng, lat: e.lngLat.lat }));
+    });
+
+    const ro = new ResizeObserver(() => map.resize());
+    ro.observe(el);
+
+    let cancelled = false;
+    let bootTimer = null;
+    let didInitialCamera = false;
+    const bootOverlays = () => {
+      if (cancelled) return;
+      if (bootTimer) clearTimeout(bootTimer);
+      try {
+        map.resize();
+        // Only snap home on first basemap — never clobber an in-progress nav camera
+        if (!didInitialCamera) {
+          map.jumpTo({
+            center: [ATL_ORIGIN.lng, ATL_ORIGIN.lat],
+            zoom: worldZoomToMap(1),
+            bearing: 0,
+            pitch: 0,
+          });
+          didInitialCamera = true;
+        }
+        addOverlayLayers(map, styleRef.current);
+        refreshRoutesRef.current();
+        refreshLayersRef.current();
+        styleNameRef.current = styleRef.current || 'light';
+      } catch (err) {
+        console.error('Cool Routes map overlays failed', err);
+      } finally {
+        if (!cancelled) {
+          setReady(true);
+          setMarkerEpoch((n) => n + 1);
+          if (typeof window !== 'undefined') window.__coolMap = map;
+        }
+      }
+    };
+
+    const applyBasemap = async () => {
+      if (cancelled) return;
+      const name = styleRef.current || 'light';
+      try {
+        const style = await loadStyle(name);
+        if (cancelled) return;
+        map.once('style.load', bootOverlays);
+        map.setStyle(style);
+      } catch (err) {
+        console.warn('Cool Routes basemap fetch failed, using URL style', err);
+        if (cancelled) return;
+        map.once('style.load', bootOverlays);
+        map.setStyle(styleFor(name), { transformStyle: styleTransform(name) });
+      }
+    };
+
+    let started = false;
+    const loadBasemap = () => {
+      if (started || cancelled) return;
+      started = true;
+      applyBasemap();
+      // Overlays must come up even if the basemap host stalls — routes/nav need them
+      bootTimer = setTimeout(() => {
+        if (cancelled) return;
+        if (!map.getLayer('service-mask')) {
+          console.warn('Cool Routes basemap slow — booting overlays on current style');
+          bootOverlays();
+        }
+      }, 3500);
+    };
+
+    // Empty placeholder style can finish before we subscribe — avoid a stuck map
+    map.once('load', loadBasemap);
+    if (map.loaded()) loadBasemap();
+
+    return () => {
+      cancelled = true;
+      clearTimeout(bootTimer);
+      ro.disconnect();
+      Object.values(markersRef.current).forEach((m) => m?.remove?.());
+      markersRef.current = {};
+      if (typeof window !== 'undefined' && window.__coolMap === map) delete window.__coolMap;
+      map.remove();
+      mapRef.current = null;
+      setReady(false);
+    };
+    // Mount once — route/layer refresh goes through refs so nav progress can't recreate the map
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* ---- basemap style ---- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    if (styleNameRef.current === styleName) return;
+    styleNameRef.current = styleName;
+    const center = map.getCenter();
+    const zoom = map.getZoom();
+    const bearing = map.getBearing();
+    const pitch = map.getPitch();
+    Object.values(markersRef.current).forEach((m) => m?.remove?.());
+    markersRef.current = {};
+    let cancelled = false;
+    (async () => {
+      try {
+        const style = await loadStyle(styleName);
+        if (cancelled) return;
+        map.setStyle(style);
+      } catch {
+        if (cancelled) return;
+        map.setStyle(styleFor(styleName), { transformStyle: styleTransform(styleName) });
+      }
+      map.once('style.load', () => {
+        if (cancelled) return;
+        try {
+          map.jumpTo({ center, zoom, bearing, pitch });
+          addOverlayLayers(map, styleName);
+          refreshRoutes();
+          refreshLayers();
+        } catch (err) {
+          console.error('Cool Routes style swap failed', err);
+        }
+        setMarkerEpoch((n) => n + 1);
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [styleName, ready, refreshRoutes, refreshLayers]);
+
+  useEffect(() => {
+    if (ready) refreshRoutes();
+  }, [ready, routes, selectedId, progress, refreshRoutes]);
+
+  useEffect(() => {
+    if (ready) refreshLayers();
+  }, [ready, layers, refreshLayers]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const onClick = (e) => {
+      const id = e.features?.[0]?.properties?.id;
+      if (id) onSelectRef.current?.(id);
+    };
+    map.on('click', 'routes-alt', onClick);
+    const enter = () => {
+      map.getCanvas().style.cursor = 'pointer';
+    };
+    const leave = () => {
+      map.getCanvas().style.cursor = '';
+    };
+    map.on('mouseenter', 'routes-alt', enter);
+    map.on('mouseleave', 'routes-alt', leave);
+    return () => {
+      map.off('click', 'routes-alt', onClick);
+      map.off('mouseenter', 'routes-alt', enter);
+      map.off('mouseleave', 'routes-alt', leave);
+    };
+  }, [ready, styleName]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    map.easeTo({ pitch: mode3D ? 58 : 0, duration: 700, essential: true });
+    // Buildings: 2D footprints ↔ 3D extrusions (same as original walls rising)
+    const L = layersRef.current || {};
+    const showBldg = !!L.buildings || mode3D;
+    if (map.getLayer('buildings-2d')) {
+      map.setLayoutProperty('buildings-2d', 'visibility', showBldg && !mode3D ? 'visible' : 'none');
+    }
+    if (map.getLayer('buildings-3d')) {
+      map.setLayoutProperty('buildings-3d', 'visibility', showBldg && mode3D ? 'visible' : 'none');
+    }
+  }, [mode3D, ready, layers.buildings]);
+
+  /* ---- HTML markers (original pin / user UI) ---- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const ms = markersRef.current;
+    const userPos = userOverride || user;
+    const ull = worldToLngLat(userPos);
+    if (!ull) return;
+
+    // setStyle removes DOM markers — recreate if the node left the document
+    const userAlive = ms.user?.el?.isConnected;
+    if (!userAlive) {
+      ms.user?.marker?.remove?.();
+      const el = document.createElement('div');
+      el.className = 'atl-user';
+      el.innerHTML = `<span class="atl-user__halo"></span><span class="atl-user__cone"></span><span class="atl-user__core"></span>`;
+      ms.user = {
+        el,
+        marker: new maplibregl.Marker({ element: el, anchor: 'center', pitchAlignment: 'viewport', rotationAlignment: 'viewport' })
+          .setLngLat([ull.lng, ull.lat])
+          .addTo(map),
+        remove() {
+          this.marker.remove();
+        },
+        setLngLat(ll) {
+          this.marker.setLngLat([ll.lng, ll.lat]);
+        },
+      };
+    } else {
+      ms.user.setLngLat(ull);
+    }
+    const cone = ms.user.el.querySelector('.atl-user__cone');
+    if (cone) cone.style.setProperty('--heading', `${bearingFromWorldHeading(userHeading)}deg`);
+
+    const syncReact = (key, pt, node, className, anchor) => {
+      if (!pt) {
+        ms[key]?.remove?.();
+        delete ms[key];
+        return;
+      }
+      const ll = worldToLngLat(pt);
+      if (ms[key]?.marker?.getElement?.()?.isConnected) {
+        ms[key].setLngLat(ll);
+        return;
+      }
+      ms[key]?.remove?.();
+      ms[key] = mountReactMarker(map, ll, className, node, anchor);
+    };
+
+    syncReact(
+      'dest',
+      destination,
+      <span className="dest-pin__head">
+        <MapPin size={17} strokeWidth={1.9} />
+      </span>,
+      'dest-pin'
+    );
+    syncReact(
+      'picked',
+      !destination && pickedPoint ? pickedPoint : null,
+      <span className="dest-pin__head">
+        <MapPin size={17} strokeWidth={1.9} />
+      </span>,
+      'dest-pin'
+    );
+
+    if (origin) {
+      const ll = worldToLngLat(origin);
+      if (!ms.origin?.marker?.getElement?.()?.isConnected) {
+        ms.origin?.remove?.();
+        const el = document.createElement('div');
+        el.className = 'atl-origin';
+        el.innerHTML = '<span></span>';
+        ms.origin = {
+          marker: new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([ll.lng, ll.lat]).addTo(map),
+          remove() {
+            this.marker.remove();
+          },
+          setLngLat(n) {
+            this.marker.setLngLat([n.lng, n.lat]);
+          },
+        };
+      } else ms.origin.setLngLat(ll);
+    } else {
+      ms.origin?.remove?.();
+      delete ms.origin;
+    }
+
+    /* Street names — peach HTML labels (original map look; not basemap glyphs) */
+    const showStreetLabels = styleName !== 'satellite';
+    const wantedLabels = new Set();
+    if (showStreetLabels) {
+      streetLabelAnchors().forEach((p) => {
+        const key = `lbl-${p.id}`;
+        wantedLabels.add(key);
+        const ll = worldToLngLat(p);
+        if (ms[key]?.marker?.getElement?.()?.isConnected) {
+          ms[key].setLngLat(ll);
+          return;
+        }
+        ms[key]?.remove?.();
+        const el = document.createElement('div');
+        el.className = `atl-street-label atl-street-label--${p.orient}`;
+        el.textContent = p.name;
+        ms[key] = {
+          marker: new maplibregl.Marker({ element: el, anchor: 'center', pitchAlignment: 'viewport' })
+            .setLngLat([ll.lng, ll.lat])
+            .addTo(map),
+          remove() {
+            this.marker.remove();
+          },
+          setLngLat(n) {
+            this.marker.setLngLat([n.lng, n.lat]);
+          },
+        };
+      });
+    }
+    Object.keys(ms).forEach((k) => {
+      if (k.startsWith('lbl-') && !wantedLabels.has(k)) {
+        ms[k]?.remove?.();
+        delete ms[k];
+      }
+    });
+
+    /* Trees — original canopy glyphs (Tree Shade layer) */
+    const wantedTrees = new Set();
+    if (layers.trees) {
+      TREES.forEach((t, i) => {
+        const key = `tree-${t.id}`;
+        wantedTrees.add(key);
+        const ll = worldToLngLat(t);
+        if (ms[key]?.marker?.getElement?.()?.isConnected) {
+          ms[key].setLngLat(ll);
+          return;
+        }
+        ms[key]?.remove?.();
+        const scale = Math.max(0.75, Math.min(1.35, (t.circles?.[0]?.r || 9) / 9));
+        const el = makeTreeMarkerEl(i, scale);
+        ms[key] = {
+          marker: new maplibregl.Marker({ element: el, anchor: 'center', pitchAlignment: 'viewport' })
+            .setLngLat([ll.lng, ll.lat])
+            .addTo(map),
+          remove() {
+            this.marker.remove();
+          },
+          setLngLat(n) {
+            this.marker.setLngLat([n.lng, n.lat]);
+          },
+        };
+      });
+    }
+    Object.keys(ms).forEach((k) => {
+      if (k.startsWith('tree-') && !wantedTrees.has(k)) {
+        ms[k]?.remove?.();
+        delete ms[k];
+      }
+    });
+
+    /* Cool spots — fountains + transit (original POI badges + callouts) */
+    const wantedPois = new Set();
+    if (layers.fountains) FOUNTAINS.forEach((p) => wantedPois.add(`poi-${p.id}`));
+    if (layers.transit) TRANSIT.forEach((p) => wantedPois.add(`poi-${p.id}`));
+    Object.keys(ms).forEach((k) => {
+      if (k.startsWith('poi-') && !wantedPois.has(k)) {
+        ms[k]?.remove?.();
+        delete ms[k];
+      }
+    });
+    const placePoi = (p, kind) => {
+      const key = `poi-${p.id}`;
+      const ll = worldToLngLat(p);
+      const selected = selPoi === p.id;
+      const sig = `${kind}:${selected ? 1 : 0}`;
+      if (ms[key]?.sig === sig && ms[key]?.marker?.getElement?.()?.isConnected) {
+        ms[key].setLngLat(ll);
+        return;
+      }
+      ms[key]?.remove?.();
+      ms[key] = mountReactMarker(
+        map,
+        ll,
+        `ov poi poi--${kind}`,
+        <span className="ov__anchor">
+          <span className="poi__badge">
+            {kind === 'fountain' ? <Droplet size={14} strokeWidth={2} /> : <BusFront size={14} strokeWidth={1.9} />}
+          </span>
+          {selected && (
+            <span className="poi__callout">
+              <strong>{p.name}</strong>
+              <span>{kind === 'fountain' ? 'Refill station · open now' : 'Next bus in 6 min'}</span>
+            </span>
+          )}
+        </span>,
+        'bottom'
+      );
+      ms[key].sig = sig;
+      const el = ms[key].marker.getElement();
+      el.style.cursor = 'pointer';
+      el.onclick = (e) => {
+        e.stopPropagation();
+        setSelPoi((cur) => (cur === p.id ? null : p.id));
+      };
+    };
+    if (layers.fountains) FOUNTAINS.forEach((p) => placePoi(p, 'fountain'));
+    if (layers.transit) TRANSIT.forEach((p) => placePoi(p, 'transit'));
+
+    const sel = routes.find((r) => r.id === selectedId);
+    if (showLabel && sel && progress == null) {
+      const mid = pointAt(sel.pts, pathLength(sel.pts) * 0.5);
+      const labelSig = `${sel.id}:${sel.minutes}:${sel.tempF}:${sel.greenery}:${units.temp}`;
+      if (ms.label && ms.label.sig === labelSig) {
+        ms.label.setLngLat(worldToLngLat(mid));
+      } else {
+        ms.label?.remove?.();
+        ms.label = mountReactMarker(
+          map,
+          worldToLngLat(mid),
+          'atl-route-label',
+          <div className="route-label__box">
+            <strong>{sel.minutes} mins</strong>
+            <span>
+              <Thermometer size={11} strokeWidth={2} />
+              {fmtTemp(sel.tempF, units.temp)}
+            </span>
+            <span>
+              <TreePine size={11} strokeWidth={2} />
+              {sel.greenery}%
+            </span>
+          </div>,
+          'center'
+        );
+        ms.label.sig = labelSig;
+      }
+    } else {
+      ms.label?.remove?.();
+      delete ms.label;
+    }
+  }, [ready, markerEpoch, user, userOverride, userHeading, destination, pickedPoint, origin, routes, selectedId, showLabel, progress, units.temp, styleName, layers, selPoi]);
+
   useImperativeHandle(
     ref,
     () => ({
+      stop() {
+        mapRef.current?.stop();
+      },
       centerOn(pt, { zoom, offset = { x: 0, y: 0 }, rot, animate = true } = {}) {
-        const z = zoom ?? cam.current.zoom;
-        const r = rot ?? cam.current.rot;
-        const o = screenToWorld(offset.x, offset.y, { ...cam.current, zoom: z, rot: r });
-        apply({ cx: pt.x - o.x, cy: pt.y - o.y, zoom: z, rot: r }, { animate });
+        const map = mapRef.current;
+        if (!map) return;
+        const ll = worldToLngLat(pt);
+        if (!ll) return;
+        const z = zoom != null ? worldZoomToMap(zoom) : map.getZoom();
+        const bearing = rot != null ? rot : map.getBearing();
+        const pitch = map.getPitch();
+        if (animate) {
+          map.easeTo({
+            center: [ll.lng, ll.lat],
+            zoom: z,
+            bearing,
+            pitch,
+            offset: [offset.x, offset.y],
+            duration: 650,
+            essential: true,
+          });
+          return;
+        }
+        // jumpTo ignores AnimationOptions.offset — bake it into the center so
+        // heading-up nav can keep the user below mid-screen every frame.
+        let center = [ll.lng, ll.lat];
+        if (offset.x || offset.y) {
+          const projected = map.project(ll);
+          const shifted = map.unproject([projected.x - offset.x, projected.y - offset.y]);
+          center = [shifted.lng, shifted.lat];
+        }
+        map.jumpTo({ center, zoom: z, bearing, pitch });
       },
       fit(points, rect, { maxZoom = 1.3, pad = 46 } = {}) {
-        if (!points.length) return;
-        const xs = points.map((p) => p.x), ys = points.map((p) => p.y);
-        const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad;
-        const y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad;
-        const tiltK = Math.cos(rad(cam.current.tilt));
-        const z = clamp(Math.min((rect.right - rect.left) / (x1 - x0), (rect.bottom - rect.top) / ((y1 - y0) * tiltK)), ZOOM_MIN, maxZoom);
-        const o = { x: (rect.left + rect.right) / 2 - CENTER.x, y: (rect.top + rect.bottom) / 2 - CENTER.y };
-        const ow = screenToWorld(o.x, o.y, { ...cam.current, zoom: z, rot: 0 });
-        apply({ cx: (x0 + x1) / 2 - ow.x, cy: (y0 + y1) / 2 - ow.y, zoom: z, rot: 0 });
+        const map = mapRef.current;
+        if (!map || !points?.length) return;
+        const bounds = new maplibregl.LngLatBounds();
+        points.forEach((p) => {
+          const ll = worldToLngLat(p);
+          bounds.extend([ll.lng, ll.lat]);
+        });
+        map.fitBounds(bounds, {
+          padding: {
+            top: (rect?.top ?? 80) + pad / 2,
+            bottom: VIEW_H - (rect?.bottom ?? VIEW_H - 120) + pad / 2,
+            left: (rect?.left ?? 24) + pad / 2,
+            right: VIEW_W - (rect?.right ?? VIEW_W - 24) + pad / 2,
+          },
+          maxZoom: worldZoomToMap(maxZoom),
+          pitch: map.getPitch(),
+          bearing: map.getBearing(),
+          duration: 700,
+          essential: true,
+        });
       },
       setRotation(rot) {
-        apply({ rot }, { animate: false });
+        const map = mapRef.current;
+        if (!map) return;
+        map.jumpTo({ bearing: rot, pitch: map.getPitch() });
       },
       get camera() {
-        return { ...cam.current };
+        const map = mapRef.current;
+        if (!map) return { cx: user.x, cy: user.y, zoom: 1, tilt: 0, rot: 0, k: 0 };
+        const c = map.getCenter();
+        const w = lngLatToWorld({ lng: c.lng, lat: c.lat });
+        return {
+          cx: w.x,
+          cy: w.y,
+          zoom: mapZoomToWorld(map.getZoom()),
+          tilt: map.getPitch(),
+          rot: map.getBearing(),
+          k: map.getPitch() > 20 ? 1 : 0,
+        };
+      },
+      get map() {
+        return mapRef.current;
       },
     }),
-    [apply]
+    [user]
   );
 
-  /* ---- 2D ⇄ 3D ---- */
-  useEffect(() => {
-    let t;
-    if (mode3D) {
-      setNear({ x: cam.current.cx, y: cam.current.cy });
-      setWalls(true);
-      // let the walls mount at height 0 first, then rise
-      requestAnimationFrame(() => apply({ tilt: TILT_3D, k: 1, zoom: clamp(cam.current.zoom * 1.12, ZOOM_MIN, ZOOM_MAX) }));
-    } else {
-      apply({ tilt: 0, k: 0 });
-      t = setTimeout(() => setWalls(false), 850);
-    }
-    return () => clearTimeout(t);
-  }, [mode3D, apply]);
-
-  /* ---- gestures: drag to pan, wheel / pinch to zoom, tap to pick ---- */
-  const drag = useRef(null);
-  const scaleOf = () => {
-    const el = rootRef.current;
-    return el ? el.getBoundingClientRect().width / el.offsetWidth || 1 : 1;
-  };
-  const toLocal = (e) => {
-    const r = rootRef.current.getBoundingClientRect();
-    const s = scaleOf();
-    return { x: (e.clientX - r.left) / s, y: (e.clientY - r.top) / s };
-  };
-
-  const onPointerDown = (e) => {
-    if (e.button !== 0) return;
-    drag.current = { start: toLocal(e), cam: { ...cam.current }, moved: false, id: e.pointerId };
-  };
-  const onPointerMove = (e) => {
-    const d = drag.current;
-    if (!d) return;
-    const p = toLocal(e);
-    const dx = p.x - d.start.x, dy = p.y - d.start.y;
-    if (!d.moved && Math.hypot(dx, dy) > 5) {
-      d.moved = true;
-      rootRef.current.setPointerCapture(d.id);
-      rootRef.current.classList.add('is-grabbing');
-      onUserGesture?.();
-    }
-    if (d.moved) {
-      const w = screenToWorld(dx, dy, d.cam);
-      apply(
-        {
-          cx: clamp(d.cam.cx - w.x, EXTENT.x0 + 200, EXTENT.x1 - 200),
-          cy: clamp(d.cam.cy - w.y, EXTENT.y0 + 200, EXTENT.y1 - 200),
-        },
-        { animate: false }
-      );
-    }
-  };
-  const onPointerUp = (e) => {
-    const d = drag.current;
-    drag.current = null;
-    rootRef.current?.classList.remove('is-grabbing');
-    if (!d) return;
-    if (!d.moved) {
-      setSelPoi(null);
-      if (pickMode && onPick) {
-        const p = toLocal(e);
-        const w = screenToWorld(p.x - CENTER.x, p.y - CENTER.y, cam.current);
-        onPick({ x: cam.current.cx + w.x, y: cam.current.cy + w.y });
-      }
-    }
-  };
-
-  const gestureRef = useRef(onUserGesture);
-  gestureRef.current = onUserGesture;
-  useEffect(() => {
-    const el = rootRef.current;
-    const onWheel = (e) => {
-      e.preventDefault();
-      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018));
-      apply({ zoom: clamp(cam.current.zoom * factor, ZOOM_MIN, ZOOM_MAX) }, { animate: false });
-      gestureRef.current?.();
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }, [apply]);
-
-  const sel = routes.find((r) => r.id === selectedId);
-  const userPos = userOverride || user;
   const browsingHeat = !!heatWhen;
-  const hv = browsingHeat
-    ? heatVisual(heatWhen.day, heatWhen.hour + (heatWhen.minute || 0) / 60)
-    : null;
-  // Trees + canopy shade only when the Tree Shade layer is on (never force-on).
-  const treesOn = !!layers.trees;
+  const hv = browsingHeat ? heatVisual(heatWhen.day, heatWhen.hour + (heatWhen.minute || 0) / 60) : null;
 
   return (
-    <div
-      ref={rootRef}
-      className={`map map--${styleName} ${pickMode ? 'is-picking' : ''} ${browsingHeat ? 'map--heat-browse' : ''}`}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-    >
-      <div className="map-sky" />
-      {hv && (
-        <div
-          className="map-heat-veil"
-          style={{ opacity: hv.veilOpacity, background: hv.veilColor }}
-          aria-hidden
-        />
-      )}
-      <div ref={stageRef} className="map-stage">
-        <BaseLayer
-          styleName={styleName}
-          showShade={treesOn}
-          showTrees={treesOn}
-          shadeStrength={hv ? hv.shadeStrength : 1}
-        />
-        <RouteLayer routes={routes} selectedId={selectedId} onSelect={onSelectRoute} progress={progress} />
-        <Buildings visible={mode3D || !!layers.buildings} walls={walls} near={near} />
-        <Trees visible={treesOn} />
-
-        {origin && (
-          <div className="origin-dot flat" style={{ left: origin.x, top: origin.y }}>
-            <span />
-          </div>
-        )}
-        <div
-          className="user-dot flat"
-          style={{
-            left: userPos.x,
-            top: userPos.y,
-            // atan2(y,x) with y-down → CSS degrees so the cone points along travel
-            '--heading': `${((userHeading ?? -Math.PI / 2) * 180) / Math.PI + 90}deg`,
-          }}
-        >
-          <span className="user-dot__cone" aria-hidden />
-          <span className="user-dot__halo" />
-          <span className="user-dot__core" />
-        </div>
-      </div>
-      <div ref={overlayRef} className="map-overlay">
-        {destination && (
-          <div className="ov dest-pin" data-wx={destination.x} data-wy={destination.y} data-lift="6" key={`${destination.x},${destination.y}`}>
-            <span className="ov__anchor dest-pin__head">
-              <MapPin size={17} strokeWidth={1.9} />
-            </span>
-          </div>
-        )}
-        {pickedPoint && !destination && (
-          <div className="ov dest-pin" data-wx={pickedPoint.x} data-wy={pickedPoint.y} key={`p${pickedPoint.x},${pickedPoint.y}`}>
-            <span className="ov__anchor dest-pin__head">
-              <MapPin size={17} strokeWidth={1.9} />
-            </span>
-          </div>
-        )}
-        <Pois
-          fountains={!!layers.fountains}
-          transit={!!layers.transit}
-          selected={selPoi}
-          onSelect={setSelPoi}
-          clearNear={showLabel && sel && progress == null ? pointAt(sel.pts, pathLength(sel.pts) * 0.5) : null}
-        />
-        {showLabel && sel && progress == null && <RouteLabel route={sel} unit={units.temp} />}
-      </div>
+    <div className={`map map--atl map--${styleName} ${pickMode ? 'is-picking' : ''} ${browsingHeat ? 'map--heat-browse' : ''}`}>
+      <div ref={rootRef} className="map-atl-root" />
+      {hv && <div className="map-heat-veil" style={{ opacity: hv.veilOpacity * 0.75, background: hv.veilColor }} aria-hidden />}
     </div>
   );
 });

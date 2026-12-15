@@ -12,7 +12,7 @@
   --map-street: #ffffff;
   --map-block: #faf5f3;
   --map-park: #faf5f3;
-  --map-label: #f4c4ad;
+  --map-label: #d4896a;
   --tree-fill: #348a62;
   --tree-stroke: #2a6b4e;
   --shade-color: #2f7a5c;
@@ -23,6 +23,91 @@
   --route-alt: #b8b8b8;
   --route-casing: rgba(255, 255, 255, 0.9);
   --sky: linear-gradient(#f3ece8, #faf5f3 60%);
+}
+.map--atl {
+  perspective: none;
+  cursor: default;
+  background: var(--map-block);
+}
+.map--atl.map--dark { background: var(--map-street); }
+.map--atl.map--satellite { background: #1a1c18; }
+.map-atl-root {
+  position: absolute; inset: 0;
+}
+.map-atl-root .maplibregl-canvas {
+  outline: none;
+}
+.map-atl-root .maplibregl-ctrl-attrib {
+  font-size: 9px; background: rgba(255,255,255,0.72); margin: 0 8px 88px 0; max-width: 180px;
+}
+.map--dark .map-atl-root .maplibregl-ctrl-attrib {
+  background: rgba(0,0,0,0.55); color: #ddd;
+}
+.map--dark .map-atl-root .maplibregl-ctrl-attrib a { color: #9cf; }
+.atl-user {
+  width: 74px; height: 74px; position: relative; pointer-events: none;
+  z-index: 5;
+}
+.maplibregl-marker:has(.atl-user) {
+  z-index: 5 !important;
+}
+.atl-user__halo {
+  position: absolute; inset: 0; border-radius: 50%; background: rgba(243, 112, 33, 0.16);
+  animation: halo 2.8s ease-in-out infinite;
+}
+.atl-user__cone {
+  position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; margin: -21px 0 0 -21px;
+  background: conic-gradient(from 0deg at 50% 50%, transparent 0deg, transparent 118deg, rgba(244, 113, 33, 0.45) 150deg, rgba(244, 113, 33, 0.55) 180deg, rgba(244, 113, 33, 0.45) 210deg, transparent 242deg, transparent 360deg);
+  border-radius: 50%;
+  transform: rotate(var(--heading, 0deg));
+  pointer-events: none;
+}
+.atl-user__core {
+  position: absolute; left: 50%; top: 50%; width: 19px; height: 19px; margin: -9.5px 0 0 -9.5px; border-radius: 50%;
+  background: var(--orange); border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  z-index: 1;
+}
+.atl-origin {
+  width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+  display: grid; place-items: center;
+}
+.atl-origin span { width: 10px; height: 10px; border-radius: 50%; background: var(--teal); }
+.atl-pin { pointer-events: none; }
+.atl-route-label { pointer-events: none; }
+.atl-route-label .route-label__box { transform: none; }
+.atl-tree {
+  width: 0; height: 0; pointer-events: none;
+  transform: scale(var(--ts, 1));
+}
+.atl-tree .tree__glyph {
+  position: absolute; left: 0; top: 0;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+  filter: drop-shadow(0 1px 1.5px rgba(32, 28, 27, 0.22));
+}
+.maplibregl-marker:has(.atl-tree) { z-index: 2 !important; }
+.atl-street-label {
+  pointer-events: none;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--map-label);
+  text-shadow:
+    0 0 3px var(--map-block),
+    0 1px 0 var(--map-block),
+    1px 0 0 var(--map-block),
+    -1px 0 0 var(--map-block);
+  white-space: nowrap;
+  line-height: 1;
+}
+.atl-street-label--v {
+  transform: rotate(-90deg);
+  transform-origin: center center;
+}
+.maplibregl-marker:has(.atl-street-label) { z-index: 3 !important; }
+.map--dark .atl-street-label {
+  text-shadow: 0 0 3px #262626, 0 1px 0 #262626;
 }
 .map.is-grabbing { cursor: grabbing; }
 .map.is-picking { cursor: crosshair; }

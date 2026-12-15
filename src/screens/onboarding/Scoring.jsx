@@ -44,7 +44,7 @@ export default function Scoring() {
             </div>
           ))}
         </div>
-        <div className="score__note">Good to know: Routes follow daylight — sunrise to sunset</div>
+        <div className="score__note">Routes stay inside the Cool Routes boundary · daylight hours only</div>
       </div>
       <div className="onb__footer">
         <Button onClick={finishOnboarding}>Get started</Button>

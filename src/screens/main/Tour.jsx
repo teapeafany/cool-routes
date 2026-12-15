@@ -7,7 +7,7 @@ import { Button } from '../../components/ui';
  * and dims the rest, exactly like the Figma tour frames. Tap anywhere to continue.
  */
 const STEPS = [
-  { tab: 'map', target: 'tabbar', title: 'Your map', body: 'See where you are and how hot it is right now.', pos: { top: 660, left: 28, right: 28 } },
+  { tab: 'map', target: 'tabbar', title: 'Your map', body: 'See where you are and how hot it is. The dark outline is the Cool Routes service area — outside it stays dimmed.', pos: { top: 660, left: 28, right: 28 } },
   { tab: 'map', target: 'avatar', title: 'Your profile', body: 'Look at your personal info', pos: { top: 162, left: 28, right: 30 } },
   { tab: 'map', target: 'filters', title: 'Map options', body: 'Change units, map style, and what shows on the map.', pos: { top: 617, right: 99, width: 234 } },
   { tab: 'map', target: 'locate', title: 'Find yourself', body: 'Tap to bring the map back to your location.', pos: { top: 647, right: 99, width: 217 } },

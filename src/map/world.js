@@ -88,6 +88,31 @@ export const EXTENT = {
   y1: HY_EXT[HY_EXT.length - 1] + 80,
 };
 
+/**
+ * Cool Routes service area — irregular perimeter around the active campus
+ * (same idea as the live app’s Atlanta boundary: inside = covered, outside = dimmed).
+ */
+export const SERVICE_BOUNDARY = (() => {
+  const cx = (VX[0] + VX[VX.length - 1]) / 2;
+  const cy = (HY[0] + HY[HY.length - 1]) / 2;
+  const rx = (VX[VX.length - 1] - VX[0]) / 2 + 95;
+  const ry = (HY[HY.length - 1] - HY[0]) / 2 + 110;
+  // Vary radius so the edge reads as a real geofence, not a perfect oval
+  const bumps = [1.06, 0.9, 1.1, 0.94, 1.02, 0.86, 1.12, 0.96, 1.05, 0.88, 1.08, 0.93, 1.0, 0.91, 1.09, 0.97];
+  return bumps.map((b, i) => {
+    const a = (Math.PI * 2 * i) / bumps.length - Math.PI / 2;
+    return { x: cx + Math.cos(a) * rx * b, y: cy + Math.sin(a) * ry * b };
+  });
+})();
+
+export function serviceBoundaryPath() {
+  const pts = SERVICE_BOUNDARY;
+  return `M${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)} ${pts
+    .slice(1)
+    .map((p) => `L${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(' ')} Z`;
+}
+
 /* ---------- Blocks ---------- */
 const half = STREET / 2;
 export const BLOCKS = [];

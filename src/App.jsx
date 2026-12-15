@@ -64,7 +64,24 @@ function DevPanel() {
       <button onClick={main(() => { app.setTab('map'); app.setOverlay('filters'); })}>Map filters</button>
       <button onClick={main(() => { app.setTab('map'); app.startJourney(); })}>Start your journey</button>
       <button onClick={main(() => { app.setTab('map'); app.startJourney(placeById('publix-wp')); setTimeout(app.showRoutes, 0); })}>Your journey (Publix)</button>
-      <button onClick={main(() => { app.setTab('map'); app.openTrip({ name: 'Publix', from: CURRENT, to: placeById('publix-wp'), mode: 'walk', priority: 'coolest' }, 'now'); setTimeout(app.beginNav, 50); })}>Navigation</button>
+      <button
+        onClick={main(() => {
+          app.setTab('map');
+          app.openTrip(
+            { name: 'Publix', from: CURRENT, to: placeById('publix-wp'), mode: 'walk', priority: 'coolest' },
+            'now'
+          );
+          // Wait until MapLibre style is up so the nav camera/route can render
+          const tryNav = (n = 0) => {
+            if (window.__coolMap?.isStyleLoaded?.()) app.beginNav();
+            else if (n < 40) setTimeout(() => tryNav(n + 1), 250);
+            else app.beginNav();
+          };
+          setTimeout(() => tryNav(), 300);
+        })}
+      >
+        Navigation
+      </button>
       <h4>Plan</h4>
       <button onClick={main(() => app.setTab('plan'))}>Plan home</button>
       <button onClick={main(() => { app.setTab('plan'); app.startPlan(); })}>Plan Ahead</button>

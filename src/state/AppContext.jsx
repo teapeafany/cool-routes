@@ -64,7 +64,7 @@ export function AppProvider({ children }) {
 
   /* ---------- app chrome ---------- */
   const [settings, setSettings] = useState({ dist: 'mi', temp: 'F', mapStyle: 'light' });
-  const [layers, setLayers] = useState({ trees: false, fountains: false, transit: false, buildings: false });
+  const [layers, setLayers] = useState({ trees: true, fountains: false, transit: false, buildings: false });
   const [tab, setTab] = useState('map'); // plan | map | saved
   const [tour, setTour] = useState(null); // step index or null
   const [overlay, setOverlay] = useState(null); // 'filters' | 'profile' | null

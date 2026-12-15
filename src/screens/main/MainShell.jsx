@@ -43,6 +43,8 @@ export default function MainShell() {
   useEffect(() => {
     const m = mapRef.current;
     if (!m) return;
+    // Turn-by-turn owns the camera — don't fit/recenter over the nav sim
+    if (stage === 'nav') return;
     if (!stage) {
       if (tab !== 'saved') recenter();
       return;

@@ -23,15 +23,39 @@ export function useNavSim(route, mapRef, destName) {
   const duration = Math.min(45, Math.max(24, (L / 1000) * 30)) * 1000;
 
   useEffect(() => {
-    if (!route) {
+    if (!route?.pts?.length) {
       setState({ progress: 0, pos: null, heading: null, arrived: false });
-      return;
+      return undefined;
     }
+    const pts = route.pts;
+    const len = pathLength(pts);
+    const dur = Math.min(45, Math.max(24, (len / 1000) * 30)) * 1000;
     prog.current = 0;
     setFollowing(true);
-    const start = pointAt(route.pts, 0);
-    rot.current = -90 - (start.heading * 180) / Math.PI;
-    mapRef.current?.centerOn(start, { zoom: NAV_ZOOM, offset: NAV_OFFSET, rot: rot.current, animate: true });
+    setState({ progress: 0, pos: { x: pts[0].x, y: pts[0].y }, heading: null, arrived: false });
+
+    const start = pointAt(pts, 0);
+    // MapLibre bearing: degrees clockwise from north (heading-up)
+    rot.current = (start.heading * 180) / Math.PI + 90;
+
+    const frameCamera = (p, animate) => {
+      try {
+        mapRef.current?.centerOn(p, {
+          zoom: NAV_ZOOM,
+          offset: NAV_OFFSET,
+          rot: rot.current,
+          animate,
+        });
+      } catch {
+        /* map may still be booting */
+      }
+    };
+    try {
+      mapRef.current?.stop?.();
+    } catch {
+      /* ignore */
+    }
+    frameCamera(start, true);
 
     let raf;
     let last = null;
@@ -41,25 +65,24 @@ export function useNavSim(route, mapRef, destName) {
         raf = requestAnimationFrame(tick);
         return;
       }
-      const dt = last == null ? 16 : t - last;
+      const dt = last == null ? 16 : Math.min(48, t - last);
       last = t;
-      prog.current = Math.min(1, prog.current + dt / duration);
-      const p = pointAt(route.pts, prog.current * L);
+      prog.current = Math.min(1, prog.current + dt / dur);
+      const p = pointAt(pts, prog.current * len);
       // look slightly ahead so the camera starts turning just before the corner
-      const ahead = pointAt(route.pts, Math.min(L, prog.current * L + 18));
-      const target = -90 - (ahead.heading * 180) / Math.PI;
+      const ahead = pointAt(pts, Math.min(len, prog.current * len + 18));
+      const target = (ahead.heading * 180) / Math.PI + 90;
       rot.current += shortestAngle(rot.current, target) * Math.min(1, dt / 260);
-      if (followRef.current) {
-        mapRef.current?.centerOn(p, { zoom: NAV_ZOOM, offset: NAV_OFFSET, rot: rot.current, animate: false });
-      }
+      if (followRef.current) frameCamera(p, false);
       const arrived = prog.current >= 1;
       setState({ progress: prog.current, pos: { x: p.x, y: p.y }, heading: p.heading, arrived });
       if (!arrived) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
+    // Only restart when the chosen route changes — pts is a new array every planRoutes() call
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route?.id, route?.pts]);
+  }, [route?.id]);
 
   const dist = state.progress * L;
   const next = steps.find((s) => s.at > dist + 1) || steps[steps.length - 1];

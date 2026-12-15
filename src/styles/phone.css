@@ -42,12 +42,41 @@
   box-shadow: none;
   overflow: hidden;
 }
-.device__btn { position: absolute; width: 4px; background: linear-gradient(90deg, #2a2a2c, #48484a); border-radius: 2px; }
+.device__btn {
+  position: absolute; width: 4px; background: linear-gradient(90deg, #2a2a2c, #48484a);
+  border-radius: 2px; z-index: 10001; pointer-events: none;
+}
 .device__btn--action { left: -3px; top: 150px; height: 34px; }
 .device__btn--vol-up { left: -3px; top: 212px; height: 62px; }
 .device__btn--vol-down { left: -3px; top: 290px; height: 62px; }
 .device__btn--power { right: -3px; top: 240px; height: 96px; }
 .device__btn--camera { right: -3px; top: 430px; height: 52px; width: 3px; }
+
+/* Hollow bezel on top of .screen — covers WebGL / absolute UI that ignores border-radius */
+.device__frame {
+  position: absolute;
+  inset: 0;
+  z-index: 10000;
+  pointer-events: none;
+  border-radius: 68px;
+  border: 12px solid transparent;
+  box-sizing: border-box;
+  background:
+    linear-gradient(145deg, #3a3a3c, #1c1c1e 40%, #2c2c2e) border-box;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) padding-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) padding-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  box-shadow:
+    0 0 0 1.5px #5a5a5e inset,
+    0 0 0 4px #121214 inset,
+    0 40px 80px rgba(0, 0, 0, 0.22),
+    0 12px 24px rgba(0, 0, 0, 0.12);
+}
 
 .screen {
   position: relative;
@@ -56,6 +85,8 @@
   border-radius: 56px;
   overflow: hidden;
   background: #fff;
+  /* Hard clip for MapLibre canvas (overflow alone is not enough for WebGL) */
+  clip-path: inset(0 round 56px);
   /* Avoid translateZ/isolation here — Safari can composite this layer at 1×
      while the parent bezel is transform-scaled, so the UI spills outside. */
 }

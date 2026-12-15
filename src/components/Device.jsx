@@ -71,6 +71,8 @@ export default function Device({ children }) {
           <div className="screen" id="screen">
             {children}
           </div>
+          {/* Bezel drawn above the screen so MapLibre / sheets never cover the phone chrome */}
+          {!compact && <div className="device__frame" aria-hidden="true" />}
         </div>
       </div>
     </div>

@@ -37,7 +37,20 @@
 .score-card svg { flex: none; margin-top: 2px; }
 .score-card h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); line-height: 20px; }
 .score-card p { margin: 5px 0 0; font-size: 12.5px; line-height: 15px; color: var(--ink-2); }
-.score__note { margin-top: 24px; background: var(--field); border-radius: 10px; height: 54px; display: flex; align-items: center; padding: 0 16px; font-size: 12px; white-space: nowrap; color: var(--ink); }
+.score__note {
+  margin-top: 24px;
+  background: var(--field);
+  border-radius: 10px;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* Splash (Figma: Opening Onboarding 1 / Greeting, node 2312:1836) */
 .splash { animation: fade-in 0.5s ease both; }

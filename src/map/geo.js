@@ -125,22 +125,24 @@ export function serviceBoundaryGeoJSON() {
 }
 
 /**
- * Original prototype street labels (peach text) along the Midtown grid.
- * Spaced along each street so names stay near the camera at street zoom.
+ * Original prototype street labels — one peach name per street (not per block).
+ * Each label sits on that street near the user so map-home still shows names,
+ * without repeating into a grid of duplicates when zoomed out.
  */
 export function streetLabelAnchors() {
   const out = [];
+  const hyIdx = HY.reduce((best, y, i) => (Math.abs(y - USER_HOME.y) < Math.abs(HY[best] - USER_HOME.y) ? i : best), 0);
+  const vxIdx = VX.reduce((best, x, i) => (Math.abs(x - USER_HOME.x) < Math.abs(VX[best] - USER_HOME.x) ? i : best), 0);
+  const labelY = HY[Math.min(hyIdx, HY.length - 2)] * 0.5 + HY[Math.min(hyIdx + 1, HY.length - 1)] * 0.5;
+  const labelX = VX[Math.min(vxIdx, VX.length - 2)] * 0.5 + VX[Math.min(vxIdx + 1, VX.length - 1)] * 0.5;
+
   V_NAMES.forEach((name, i) => {
     if (VX[i] == null) return;
-    for (let j = 0; j < HY.length - 1; j += 2) {
-      out.push({ id: `v-${i}-${j}`, name, orient: 'v', x: VX[i], y: (HY[j] + HY[j + 1]) / 2 });
-    }
+    out.push({ id: `v-${i}`, name, orient: 'v', x: VX[i], y: labelY });
   });
   H_NAMES.forEach((name, i) => {
     if (HY[i] == null) return;
-    for (let j = 0; j < VX.length - 1; j += 2) {
-      out.push({ id: `h-${i}-${j}`, name, orient: 'h', x: (VX[j] + VX[j + 1]) / 2, y: HY[i] });
-    }
+    out.push({ id: `h-${i}`, name, orient: 'h', x: labelX, y: HY[i] });
   });
   return out;
 }

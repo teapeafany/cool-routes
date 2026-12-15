@@ -62,16 +62,23 @@ export default function MainShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, tab, routes, selectedRoute?.id]);
 
-  // re-frame when 3D toggles (tilt changes the footprint)
+  // re-frame when 3D toggles (tilt changes the footprint) — keep pitch/yaw so perspective sticks
   useEffect(() => {
     const m = mapRef.current;
     if (!m) return;
+    const cam = mode3D ? { pitch: 58, bearing: -48 } : { pitch: 0, bearing: 0 };
     if (stage === 'preview' && selectedRoute) {
-      const t = setTimeout(() => m.fit(selectedRoute.pts, mode3D ? { ...RECT_PREVIEW, top: 260 } : RECT_PREVIEW, { maxZoom: 1.25 }), 30);
+      const t = setTimeout(
+        () => m.fit(selectedRoute.pts, mode3D ? { ...RECT_PREVIEW, top: 260 } : RECT_PREVIEW, { maxZoom: 1.25, ...cam }),
+        40
+      );
       return () => clearTimeout(t);
     }
     if (stage === 'routes' && routes.length) {
-      const t = setTimeout(() => m.fit(routes.flatMap((r) => r.pts), mode3D ? { ...RECT_ROUTES, top: 150 } : RECT_ROUTES, { maxZoom: 1.1 }), 30);
+      const t = setTimeout(
+        () => m.fit(routes.flatMap((r) => r.pts), mode3D ? { ...RECT_ROUTES, top: 150 } : RECT_ROUTES, { maxZoom: 1.1, ...cam }),
+        40
+      );
       return () => clearTimeout(t);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

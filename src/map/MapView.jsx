@@ -335,7 +335,6 @@ const MapView = forwardRef(function MapView(
       fadeDuration: 0,
       renderWorldCopies: false,
     });
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
     map.scrollZoom.setWheelZoomRate(1 / 280);
     map.scrollZoom.setZoomRate(1 / 80);
     map.touchZoomRotate.enable();
@@ -519,7 +518,14 @@ const MapView = forwardRef(function MapView(
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    map.easeTo({ pitch: mode3D ? 58 : 0, duration: 700, essential: true });
+    // Tilt + yaw so extrusions read in perspective (north-up pitch alone looks flat)
+    const bearing = mode3D ? (Math.abs(map.getBearing()) < 8 ? -48 : map.getBearing()) : 0;
+    map.easeTo({
+      pitch: mode3D ? 58 : 0,
+      bearing,
+      duration: 750,
+      essential: true,
+    });
     // Buildings: 2D footprints ↔ 3D extrusions (same as original walls rising)
     const L = layersRef.current || {};
     const showBldg = !!L.buildings || mode3D;
@@ -530,6 +536,130 @@ const MapView = forwardRef(function MapView(
       map.setLayoutProperty('buildings-3d', 'visibility', showBldg && mode3D ? 'visible' : 'none');
     }
   }, [mode3D, ready, layers.buildings]);
+
+  /* ---- 3D orbit: one-finger drag looks around; two-finger / right-drag pans ---- */
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return undefined;
+    const canvas = map.getCanvas();
+    if (!mode3D) {
+      map.dragPan.enable();
+      map.dragRotate.enable();
+      map.touchPitch.enable();
+      canvas.style.cursor = '';
+      return undefined;
+    }
+
+    map.dragPan.disable();
+    map.dragRotate.disable();
+    canvas.style.cursor = 'grab';
+
+    const pointers = new Map();
+    let gesture = null;
+
+    const onContextMenu = (e) => e.preventDefault();
+
+    const onDown = (e) => {
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size >= 2) {
+        const pts = [...pointers.values()];
+        gesture = {
+          kind: 'pan',
+          x: (pts[0].x + pts[1].x) / 2,
+          y: (pts[0].y + pts[1].y) / 2,
+        };
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
+      if (e.button === 2 || e.buttons === 2) {
+        gesture = { kind: 'pan', x: e.clientX, y: e.clientY };
+      } else if (e.isPrimary !== false && (e.button === 0 || e.pointerType === 'touch')) {
+        gesture = {
+          kind: 'orbit',
+          x: e.clientX,
+          y: e.clientY,
+          bearing: map.getBearing(),
+          pitch: map.getPitch(),
+        };
+      } else {
+        return;
+      }
+      canvas.style.cursor = 'grabbing';
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+    };
+
+    const onMove = (e) => {
+      if (!pointers.has(e.pointerId) && gesture?.kind !== 'orbit' && gesture?.kind !== 'pan') return;
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (!gesture) return;
+
+      if (gesture.kind === 'orbit' && pointers.size <= 1) {
+        const dx = e.clientX - gesture.x;
+        const dy = e.clientY - gesture.y;
+        map.jumpTo({
+          bearing: gesture.bearing - dx * 0.45,
+          pitch: Math.max(28, Math.min(70, gesture.pitch + dy * 0.32)),
+        });
+        return;
+      }
+
+      if (gesture.kind === 'pan' || pointers.size >= 2) {
+        if (pointers.size >= 2) {
+          const pts = [...pointers.values()];
+          const x = (pts[0].x + pts[1].x) / 2;
+          const y = (pts[0].y + pts[1].y) / 2;
+          map.panBy([gesture.x - x, gesture.y - y], { animate: false });
+          gesture.x = x;
+          gesture.y = y;
+          gesture.kind = 'pan';
+        } else {
+          map.panBy([gesture.x - e.clientX, gesture.y - e.clientY], { animate: false });
+          gesture.x = e.clientX;
+          gesture.y = e.clientY;
+        }
+      }
+    };
+
+    const onUp = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size === 0) {
+        gesture = null;
+        canvas.style.cursor = 'grab';
+      } else if (pointers.size === 1 && gesture) {
+        const pt = [...pointers.values()][0];
+        gesture = {
+          kind: 'orbit',
+          x: pt.x,
+          y: pt.y,
+          bearing: map.getBearing(),
+          pitch: map.getPitch(),
+        };
+      }
+    };
+
+    canvas.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    canvas.addEventListener('contextmenu', onContextMenu);
+
+    return () => {
+      canvas.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      canvas.removeEventListener('contextmenu', onContextMenu);
+      pointers.clear();
+      map.dragPan.enable();
+      map.dragRotate.enable();
+      map.touchPitch.enable();
+      canvas.style.cursor = '';
+    };
+  }, [mode3D, ready]);
 
   /* ---- HTML markers (original pin / user UI) ---- */
   useEffect(() => {
@@ -806,7 +936,7 @@ const MapView = forwardRef(function MapView(
         }
         map.jumpTo({ center, zoom: z, bearing, pitch });
       },
-      fit(points, rect, { maxZoom = 1.3, pad = 46 } = {}) {
+      fit(points, rect, { maxZoom = 1.3, pad = 46, pitch, bearing } = {}) {
         const map = mapRef.current;
         if (!map || !points?.length) return;
         const bounds = new maplibregl.LngLatBounds();
@@ -822,8 +952,9 @@ const MapView = forwardRef(function MapView(
             right: VIEW_W - (rect?.right ?? VIEW_W - 24) + pad / 2,
           },
           maxZoom: worldZoomToMap(maxZoom),
-          pitch: map.getPitch(),
-          bearing: map.getBearing(),
+          // Caller can pin 3D pitch/yaw — otherwise fitBounds would freeze a mid-tween pitch of ~0
+          pitch: pitch != null ? pitch : map.getPitch(),
+          bearing: bearing != null ? bearing : map.getBearing(),
           duration: 700,
           essential: true,
         });

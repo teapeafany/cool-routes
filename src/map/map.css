@@ -38,12 +38,8 @@
   outline: none;
 }
 .map-atl-root .maplibregl-ctrl-attrib {
-  font-size: 9px; background: rgba(255,255,255,0.72); margin: 0 8px 88px 0; max-width: 180px;
+  display: none !important;
 }
-.map--dark .map-atl-root .maplibregl-ctrl-attrib {
-  background: rgba(0,0,0,0.55); color: #ddd;
-}
-.map--dark .map-atl-root .maplibregl-ctrl-attrib a { color: #9cf; }
 .atl-user {
   width: 74px; height: 74px; position: relative; pointer-events: none;
   z-index: 5;

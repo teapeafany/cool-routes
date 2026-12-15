@@ -19,11 +19,11 @@ export function FilterButton({ style, className = '' }) {
   );
 }
 
-/** 2D / 3D map-view toggle pill (drives the camera tilt). */
+/** 2D / 3D map-view toggle pill (tilt + free orbit in 3D). */
 export function DimToggle({ style }) {
   const { mode3D, setMode3D } = useApp();
   return (
-    <div className="dim-toggle" role="radiogroup" aria-label="Map view" style={style}>
+    <div className="dim-toggle" role="radiogroup" aria-label="Map view" style={style} title={mode3D ? 'Drag to look around · two-finger or right-drag to pan' : 'Map view'}>
       <button role="radio" aria-checked={!mode3D} className={!mode3D ? 'is-on' : ''} onClick={() => setMode3D(false)}>2D</button>
       <button role="radio" aria-checked={mode3D} className={mode3D ? 'is-on' : ''} onClick={() => setMode3D(true)}>3D</button>
     </div>

@@ -26,8 +26,8 @@ export function buildingsGeoJSON() {
       type: 'Feature',
       properties: {
         id: b.id,
-        // MapLibre meters — tuned so towers read like the original CSS extrusion
-        height: Math.max(8, b.height * 0.45),
+        // MapLibre meters — tall enough that orbiting in 3D shows real facades
+        height: Math.max(12, b.height * 0.7),
         base: 0,
       },
       geometry: { type: 'Polygon', coordinates: [rectPolygon(b)] },
